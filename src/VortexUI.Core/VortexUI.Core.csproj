@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Reine Logik ohne Windows-Abhängigkeit: Einstellungen, Layouts, Platzierung, Suche. Dadurch testbar. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>VortexUI.Core</RootNamespace>
+  </PropertyGroup>
+</Project>

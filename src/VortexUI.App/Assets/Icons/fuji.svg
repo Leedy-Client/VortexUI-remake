@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs><linearGradient id="berg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8F7BFF"/><stop offset="1" stop-color="#3A2A8C"/></linearGradient></defs>
+  <circle cx="64" cy="34" r="22" fill="#FF6FA8"/>
+  <path fill="url(#berg)" d="M4,84 L36,36 Q46,28 56,36 L96,84 Z"/>
+  <path fill="#FFFFFF" d="M36,36 Q46,28 56,36 L67,49 L58,47 L52,54 L45,47 L38,54 L34,46 L26,51 Z"/>
+</svg>

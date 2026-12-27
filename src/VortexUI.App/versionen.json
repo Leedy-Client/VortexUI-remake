@@ -1,0 +1,91 @@
+[
+  {
+    "Version": "0.6.0",
+    "Date": "2026-12-27",
+    "Kind": "Feature",
+    "Title": "Lautstärke pro App, Discord-Widget und schnellere Updates",
+    "Changes": [
+      { "Kind": "New", "Text": "Im Lautstärkefenster der Taskleiste hat jetzt jede App, die Ton ausgibt, ihren eigenen Regler und ihre eigene Stummschaltung." },
+      { "Kind": "New", "Text": "Discord-Widget: aktueller Anruf mit Personen, Mikrofon und Ton aus, auflegen, Lautstärke von Discord und von einzelnen Personen. Discord verlangt dafür eine einmalige Einrichtung, die Schritte stehen in den Einstellungen unter „Dienste“." },
+      { "Kind": "New", "Text": "Auf Wunsch installieren sich Updates ganz von selbst, sobald du fünf Minuten nicht am PC bist." },
+      { "Kind": "Improved", "Text": "VortexUI sieht jetzt alle zehn Minuten nach neuen Versionen und lädt sie im Hintergrund. Vor der Installation wirst du weiterhin gefragt." }
+    ]
+  },
+  {
+    "Version": "0.5.1",
+    "Date": "2026-12-27",
+    "Kind": "Feature",
+    "Title": "Updates kommen direkt über das Internet",
+    "Changes": [
+      { "Kind": "New", "Text": "VortexUI kennt jetzt seine offizielle Update-Adresse und findet neue Versionen von selbst. Eine neue Datei ist dafür nicht mehr nötig." }
+    ]
+  },
+  {
+    "Version": "0.5.0",
+    "Date": "2026-12-27",
+    "Kind": "Feature",
+    "Title": "Neue Animationen und Updates direkt in VortexUI",
+    "Changes": [
+      { "Kind": "New", "Text": "Die Taskleiste formt sich unter der Maus: sanfte Wölbung, Glasfläche und Neonkante in deiner Akzentfarbe, sechs Stile auf der Seite „Taskbar Motion Settings“." },
+      { "Kind": "New", "Text": "Programme fliegen aus ihrem Symbol in der Leiste heraus und kehren beim Schließen und Minimieren dorthin zurück, sechs Stile auf der Seite „Window Motion Settings“." },
+      { "Kind": "New", "Text": "Updates laden nur noch, was sich geändert hat, und erneuern VortexUI an seinem Platz, auch wenn es der Installer eingerichtet hat." },
+      { "Kind": "New", "Text": "Ein älteres VortexUI auf dem PC lässt sich mit dieser Version einmalig umstellen und bekommt danach alle Updates von selbst." },
+      { "Kind": "Improved", "Text": "Performance-Modus für alle Animationen." },
+      { "Kind": "Improved", "Text": "Der Update-Hinweis ordnet nach neuen Funktionen, Verbesserungen und Bugfixes und nennt die Downloadgröße." },
+      { "Kind": "Fixed", "Text": "Nach einem Neustart des Windows-Explorers melden sich Programme wieder in der Leiste, wenn sie Aufmerksamkeit brauchen." }
+    ]
+  },
+  {
+    "Version": "0.4.0",
+    "Date": "2026-12-27",
+    "Kind": "Feature",
+    "Title": "Eigenes Startsymbol, Designs für Windows-Apps und Updates",
+    "Changes": [
+      { "Kind": "New", "Text": "Seite „Taskbar Icon & Branding“: elf mitgelieferte Startsymbole oder ein eigenes als SVG, PNG oder ICO, dazu Größe, Farben, Rundung und Abstände." },
+      { "Kind": "New", "Text": "VortexUI App Appearance Engine: eigenes Aussehen für Einstellungen, Explorer, Rechner, Editor und viele weitere Programme." },
+      { "Kind": "New", "Text": "Seite „Updates & Versionen“ mit signierten Updates, Wiederherstellungspunkten und Rückkehr zur vorherigen Version." },
+      { "Kind": "Improved", "Text": "Die Vorschau zeigt jetzt auch die Taskleiste." }
+    ]
+  },
+  {
+    "Version": "0.3.2",
+    "Date": "2026-12-27",
+    "Kind": "Minor",
+    "Title": "Windows-Installer",
+    "Changes": [
+      { "Kind": "New", "Text": "Installer für Windows, ohne Administratorrechte und mit sauberem Entfernen." }
+    ]
+  },
+  {
+    "Version": "0.3.1",
+    "Date": "2026-12-27",
+    "Kind": "Fix",
+    "Title": "Eine einzige Datei",
+    "Changes": [
+      { "Kind": "New", "Text": "VortexUI als einzelne EXE ohne Begleitdateien." },
+      { "Kind": "Fixed", "Text": "Lange Liedtexte liefen aus dem Lyrics-Widget heraus." },
+      { "Kind": "Fixed", "Text": "Fehler beim Wechsel zwischen Musikplayern." }
+    ]
+  },
+  {
+    "Version": "0.3.0",
+    "Date": "2026-12-27",
+    "Kind": "Feature",
+    "Title": "Creative Desktop Expansion",
+    "Changes": [
+      { "Kind": "New", "Text": "Steam-Widgets, Website-Widgets, synchronisierte Lyrics und mehrere Timer." },
+      { "Kind": "New", "Text": "Eigene Widgets im visuellen Baukasten." },
+      { "Kind": "New", "Text": "Videos als Hintergrund und die Liquid-Glass-Engine." }
+    ]
+  },
+  {
+    "Version": "0.1.0",
+    "Date": "2026-12-26",
+    "Kind": "Major",
+    "Title": "Der erste VortexUI-Desktop",
+    "Changes": [
+      { "Kind": "New", "Text": "Eigener Desktop, eigene Taskleiste, eigenes Startmenü und Widgets über dem weiterlaufenden Windows." },
+      { "Kind": "New", "Text": "Wächter und Notfalltaste, die Windows jederzeit zurückbringen." }
+    ]
+  }
+]

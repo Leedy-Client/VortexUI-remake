@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Wächterprozess. Bewusst ein eigenes Programm ohne WPF: Er muss auch dann noch funktionieren,
+    wenn VortexUI selbst abstürzt, hängt oder im Task-Manager beendet wird.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(VortexWindowsTfm)</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>$(VortexSelfContained)</SelfContained>
+    <AssemblyName>VortexGuard</AssemblyName>
+    <RootNamespace>VortexUI.Guard</RootNamespace>
+    <Description>VortexUI Wächter – stellt den Windows-Desktop wieder her</Description>
+    <ApplicationIcon>..\VortexUI.App\Assets\vortex.ico</ApplicationIcon>
+    <ApplicationManifest>..\VortexUI.App\app.manifest</ApplicationManifest>
+    <!-- Kleiner Speicherbedarf ist hier wichtiger als Durchsatz. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VortexUI.Platform\VortexUI.Platform.csproj" />
+  </ItemGroup>
+</Project>

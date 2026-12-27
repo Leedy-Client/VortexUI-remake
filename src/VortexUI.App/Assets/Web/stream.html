@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>VortexUI Videohintergrund</title>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+  html, body { margin: 0; height: 100%; background: #07040f; overflow: hidden; }
+  #stage, #stage iframe, #stage video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+// Kleine Brücke zwischen VortexUI und dem jeweiligen Player. YouTube läuft ausschließlich über die offizielle IFrame-API.
+let config = null, player = null, video = null;
+const send = (event, detail) => chrome.webview.postMessage({ event, detail: String(detail ?? '') });
+
+function apply() {
+  if (player && player.setVolume) {
+    player.setVolume(Math.round(config.volume * 100));
+    config.muted ? player.mute() : player.unMute();
+    config.paused ? player.pauseVideo() : player.playVideo();
+  }
+  if (video) {
+    video.volume = config.volume;
+    video.muted = config.muted;
+    video.loop = config.loop;
+    video.style.objectFit = config.fit;
+    video.style.objectPosition = config.position;
+    video.style.transform = `scale(${config.zoom})`;
+    video.style.filter = config.filter;
+    config.paused ? video.pause() : video.play().catch(e => send('blocked', e.message));
+  }
+}
+
+function youtube() {
+  const holder = document.createElement('div');
+  document.getElementById('stage').append(holder);
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player(holder, {
+      width: '100%', height: '100%', videoId: config.source,
+      playerVars: { autoplay: 1, mute: config.muted ? 1 : 0, controls: 1, rel: 0, playsinline: 1, loop: config.loop ? 1 : 0, playlist: config.loop ? config.source : undefined, origin: location.origin },
+      events: {
+        onReady: () => { apply(); send('ready'); },
+        onStateChange: e => { if (e.data === YT.PlayerState.PLAYING) send('playing'); },
+        onError: e => send('error', e.data),
+      },
+    });
+  };
+  const script = document.createElement('script');
+  script.src = 'https://www.youtube.com/iframe_api';
+  script.onerror = () => send('error', 'offline');
+  document.head.append(script);
+}
+
+function direct() {
+  video = document.createElement('video');
+  video.playsInline = true;
+  video.autoplay = !config.paused;
+  video.addEventListener('playing', () => send('playing'));
+  video.addEventListener('error', () => send('error', 'media' + (video.error ? video.error.code : 0)));
+  document.getElementById('stage').append(video);
+  video.src = config.source;
+  apply();
+}
+
+chrome.webview.addEventListener('message', e => {
+  const first = !config;
+  config = e.data;
+  if (first) config.kind === 'youtube' ? youtube() : direct(); else apply();
+});
+send('loaded');
+</script>
+</body>
+</html>

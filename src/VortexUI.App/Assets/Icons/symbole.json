@@ -1,0 +1,13 @@
+[
+  { "id": "windows", "name": "Windows-Logo", "file": "windows.svg" },
+  { "id": "vortex", "name": "VortexUI-Logo", "file": "vortex.svg" },
+  { "id": "minimal", "name": "Minimal", "file": "minimal.svg" },
+  { "id": "raster", "name": "Raster", "file": "raster.svg" },
+  { "id": "sakura", "name": "Sakura", "file": "sakura.svg" },
+  { "id": "mond", "name": "Mond", "file": "mond.svg" },
+  { "id": "fuji", "name": "Fuji", "file": "fuji.svg" },
+  { "id": "torii", "name": "Torii", "file": "torii.svg" },
+  { "id": "funke", "name": "Funke", "file": "funke.svg" },
+  { "id": "wirbel", "name": "Wirbel", "file": "wirbel.svg" },
+  { "id": "kristall", "name": "Kristall", "file": "kristall.svg" }
+]

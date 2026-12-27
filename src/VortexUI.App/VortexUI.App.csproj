@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(VortexWindowsTfm)</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>$(VortexSelfContained)</SelfContained>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>VortexUI</AssemblyName>
+    <RootNamespace>VortexUI.App</RootNamespace>
+    <StartupObject>VortexUI.App.Program</StartupObject>
+    <Description>VortexUI – Desktop-Umgebung für Windows 11</Description>
+    <ApplicationIcon>Assets\vortex.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(VortexSingleFile)' == 'true'">
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- WPF und WebView2 bringen native DLLs mit. Windows kann sie nur als Datei laden, .NET legt sie beim ersten Start unter %TEMP%\.net ab. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Windows" />
+    <Using Include="System.Windows.Controls" />
+    <Using Include="System.Windows.Media" />
+    <Using Include="VortexUI.Core" />
+    <Using Include="VortexUI.Platform" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Offizielles Microsoft-Paket für eingebettete Webseiten. Die Laufzeit selbst gehört zu Windows 11. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VortexUI.Platform\VortexUI.Platform.csproj" />
+    <!-- Der Wächter wird mitgebaut und neben VortexUI.exe abgelegt. In der einzelnen EXE steckt derselbe Code in VortexUI.exe. -->
+    <ProjectReference Include="..\VortexUI.Guard\VortexUI.Guard.csproj" ReferenceOutputAssembly="false" Condition="'$(VortexSingleFile)' != 'true'" />
+    <Compile Include="..\VortexUI.Guard\*.cs" Link="Guard\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(VortexSingleFile)' != 'true'">
+    <Content Include="Assets\Wallpapers\*.jpg" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Web\*.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Icons\*.*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(VortexSingleFile)' == 'true'">
+    <EmbeddedResource Include="Assets\Wallpapers\*.jpg" LogicalName="Assets/Wallpapers/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Web\*.html" LogicalName="Assets/Web/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Icons\*.*" LogicalName="Assets/Icons/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\vortex.ico" />
+    <Resource Include="Assets\Shaders\*.ps" />
+    <!-- Update-System: öffentlicher Schlüssel der Release-Liste, Versionsverlauf und optional die eingebaute Release-Quelle (build.ps1 -UpdateSource). -->
+    <EmbeddedResource Include="update-schluessel.pem" LogicalName="update-schluessel.pem" />
+    <EmbeddedResource Include="versionen.json" LogicalName="versionen.json" />
+    <AssemblyMetadata Include="UpdateSource" Value="$(VortexUpdateSource)" />
+    <AssemblyMetadata Include="DiscordClientId" Value="$(VortexDiscordClientId)" />
+  </ItemGroup>
+</Project>

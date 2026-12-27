@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.6.0</Version>
+    <Product>VortexUI</Product>
+    <Company>VortexUI</Company>
+    <Copyright>VortexUI</Copyright>
+    <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <Deterministic>true</Deterministic>
+    <DebugType>portable</DebugType>
+    <!-- Keine Ordnernamen des Entwickler-PCs in den ausgelieferten Dateien. -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <!-- CA1416: Das Projekt läuft ausschließlich unter Windows. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- Eine gemeinsame Zielplattform für alle Windows-Projekte. 19041 liefert die GSMTC-Projektion. -->
+    <!-- true legt die .NET-Laufzeit bei, damit die EXE ohne Installation startet. Setzt build.ps1. -->
+    <VortexSelfContained Condition="'$(VortexSelfContained)' == ''">false</VortexSelfContained>
+    <!-- true packt alles in eine einzige VortexUI.exe. Setzt build.ps1 -SingleFile. -->
+    <VortexSingleFile Condition="'$(VortexSingleFile)' == ''">false</VortexSingleFile>
+    <VortexWindowsTfm>net10.0-windows10.0.19041.0</VortexWindowsTfm>
+  </PropertyGroup>
+</Project>

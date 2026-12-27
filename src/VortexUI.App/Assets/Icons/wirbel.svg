@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs><path id="arm" d="M50,50 C34,40 34,14 62,6 C78,2 92,12 95,26 C82,14 66,16 60,28 C57,35 57,43 50,50 Z"/></defs>
+  <use href="#arm" fill="url(#vx-verlauf)"/>
+  <use href="#arm" fill="currentColor" transform="rotate(120 50 50)"/>
+  <use href="#arm" fill="url(#vx-verlauf)" transform="rotate(240 50 50)"/>
+</svg>

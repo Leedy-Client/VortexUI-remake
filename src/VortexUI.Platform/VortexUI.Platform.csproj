@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Kapselt alle Win32-, COM- und WinRT-Zugriffe. Kennt keine Oberfläche. -->
+  <PropertyGroup>
+    <TargetFramework>$(VortexWindowsTfm)</TargetFramework>
+    <RootNamespace>VortexUI.Platform</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VortexUI.Core\VortexUI.Core.csproj" />
+  </ItemGroup>
+</Project>
