@@ -132,6 +132,31 @@ public static class ExplorerTaskbar
         finally { Native.DestroyWindow(hwnd); }
     }
 
+    /// <summary>
+    /// Direkt nach dem Anmelden baut der Explorer Desktop und Taskleiste erst auf. Vorher ließe sich weder ihr Zustand sichern noch etwas ersetzen.
+    /// Zeigt der Explorer seine Leiste nicht, genügt nach zehn Sekunden die Shell allein.
+    /// </summary>
+    public static bool WaitForShell(int timeoutMs = 90_000)
+    {
+        var clock = Stopwatch.StartNew();
+        long since = -1;
+        while (clock.ElapsedMilliseconds < timeoutMs)
+        {
+            if (!ExplorerIsShell()) since = -1;
+            else
+            {
+                if (since < 0) since = clock.ElapsedMilliseconds;
+                if (FindPrimary() is not 0 and var bar && Native.IsWindowVisible(bar) || clock.ElapsedMilliseconds - since > 10_000)
+                {
+                    Log.Info($"Explorer bereit nach {clock.ElapsedMilliseconds} ms.");
+                    return true;
+                }
+            }
+            Thread.Sleep(50);
+        }
+        return false;
+    }
+
     public static bool ExplorerIsShell()
     {
         var shell = Native.GetShellWindow();

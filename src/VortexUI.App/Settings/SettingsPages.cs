@@ -36,15 +36,31 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
         button.Margin = new Thickness(0, 18, 0, 4);
         form.Root.Children.Add(button);
 
+        Startup(form.Group("Start"));
+
         form.Group("Das solltest du kennen");
         form.Row("Windows-Taste", "Öffnet das VortexUI-Startmenü. Kombinationen wie Win+E oder Win+V bleiben wie gewohnt.", Key("Win"));
         form.Row("Notfall: sofort zurück zu Windows", "Funktioniert auch, wenn VortexUI nicht mehr reagiert.", Key(Display(S.Hotkeys.Emergency)));
         form.Row("Desktop bearbeiten", "Widgets verschieben, skalieren, hinzufügen. Auch per Rechtsklick auf den Desktop.", Key(Display(S.Hotkeys.EditMode)));
         form.Row("Desktop anzeigen", null, Key("Win+D"));
-
-        form.Group("Start");
-        form.Toggle("Beim Öffnen sofort aktivieren", "Aus: VortexUI.exe zeigt zuerst dieses Fenster", () => S.General.ActivateOnStart, Set<bool>(SettingsSection.General, (s, v) => s.General.ActivateOnStart = v));
         return form.Root;
+    }
+
+    /// <summary>Steht auf den Seiten "Start" und "Allgemein".</summary>
+    private void Startup(Form form)
+    {
+        form.Toggle("Mit dem PC starten", "PC einschalten, anmelden, und Desktop, Taskleiste und Startmenü von VortexUI sind von selbst da. Du musst nichts mehr öffnen.", () => Autostart.IsEnabled, v =>
+        {
+            try { Autostart.Set(v); }
+            catch (Exception ex)
+            {
+                Log.Error("Start mit dem PC", ex);
+                VxDialog.Info("Nicht möglich", "Windows hat die Änderung abgelehnt.\n\n" + ex.Message);
+            }
+            window.Reload();
+        });
+        if (!Autostart.IsEnabled && Autostart.Target is { } other && File.Exists(other)) form.Info($"Beim Anmelden startet zurzeit ein anderes VortexUI:\n{other}\nEinschalten nimmt stattdessen dieses hier.");
+        form.Toggle("Beim Öffnen sofort aktivieren", "Gilt, wenn du VortexUI selbst öffnest. Aus: Es zeigt sich nur dieses Fenster, Windows bleibt unverändert", () => S.General.ActivateOnStart, Set<bool>(SettingsSection.General, (s, v) => s.General.ActivateOnStart = v));
     }
 
     private static Border Key(string text) => new Border { Child = Ui.Text(text, 12.5, weight: FontWeights.SemiBold), Padding = new Thickness(12, 6, 12, 6), CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1) }
@@ -55,13 +71,7 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
     private UIElement General()
     {
         var form = new Form().Title("Allgemein").Group("Start");
-        form.Toggle("Beim Öffnen sofort aktivieren", "Aus: Es öffnet sich nur das Kontrollzentrum, Windows bleibt unverändert", () => S.General.ActivateOnStart, Set<bool>(SettingsSection.General, (s, v) => s.General.ActivateOnStart = v));
-        form.Toggle("Mit Windows starten", "Trägt VortexUI in den Autostart deines Benutzerkontos ein", () => Autostart.IsEnabled, v =>
-        {
-            Autostart.Set(v);
-            if (v && !S.General.ActivateOnStart) host.Settings.Update(SettingsSection.General, s => s.General.ActivateOnStart = true);
-            window.Reload();
-        });
+        Startup(form);
         form.Group("Programm");
         form.Button("Einstellungsordner", VortexPaths.Data, "Öffnen", () => { host.Settings.Flush(); Launcher.Open(VortexPaths.Data); });
         form.Button("VortexUI beenden", "Stellt Taskleiste und Startmenü von Windows wieder her", "Beenden", host.Exit, "DangerButton");

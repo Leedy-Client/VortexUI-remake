@@ -24,12 +24,14 @@ internal static class Program
         using var mutex = new Mutex(true, Ipc.InstanceMutex, out var first);
         if (!first)
         {
+            if (args.Contains(Autostart.Argument)) return 0; // Beim Anmelden schon von Hand geöffnet.
             // Nach einem Absturz startet der Wächter neu, während die alte Instanz noch endet.
             if (args.Contains("--recovered")) { try { first = mutex.WaitOne(5000); } catch (AbandonedMutexException) { first = true; } }
             else if (OtherVersions() is { Count: > 0 } others) first = TakeOver(mutex, others);
             if (!first) { Signal(args.Contains("--activate") ? Ipc.ActivateEvent : Ipc.ShowEvent); return 0; }
         }
 
+        if (args.Contains(Autostart.Argument) && !ExplorerTaskbar.WaitForShell()) { Log.Warn("Beim Anmelden lief kein Explorer als Shell, VortexUI bleibt aus."); return 0; }
         RepairAbandonedSession();
         var options = StartOptions.Parse(args);
         Log.Info($"VortexUI {typeof(Program).Assembly.GetName().Version?.ToString(3)} startet ({string.Join(' ', args)}).");

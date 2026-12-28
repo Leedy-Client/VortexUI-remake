@@ -127,7 +127,7 @@ public sealed class VortexHost
         ThreadPool.RegisterWaitForSingleObject(_activateEvent, (_, _) => Ui(() => Activate()), null, -1, false);
         ThreadPool.RegisterWaitForSingleObject(_exitEvent, (_, _) => { Log.Info("Beenden von außen angefordert."); Ui(Exit); }, null, -1, true);
 
-        var wantsDesktop = options.Preview > 0 || !SafeMode && !options.NoActivate && (options.Activate || Settings.Current.General.ActivateOnStart);
+        var wantsDesktop = options.Preview > 0 || !SafeMode && !options.NoActivate && (options.Activate || options.Autostart || Settings.Current.General.ActivateOnStart);
         Preview = options.Preview > 0;
         if (Updates.Begin(options, wantsDesktop)) return;
 
@@ -152,8 +152,7 @@ public sealed class VortexHost
             return;
         }
         if (wantsDesktop) Activate();
-        else if (!options.Autostart) ShowSettings();
-        else _app.Shutdown(); // Autostart ohne "beim Start aktivieren" hätte nichts zu tun.
+        else ShowSettings();
     }
 
     private void StartServices()

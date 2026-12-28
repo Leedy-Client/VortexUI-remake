@@ -447,6 +447,15 @@ Test("Abgelaufenen Timer verlängern", () => { foreach (var length in new[] { 24
         using var service = new SettingsService();
         Is(GlassMaterial.Purple, service.Current.Theme.Glass.Material); Is(service.Current.Theme.Glass.Tint, service.Current.Theme.GlassOpacity); Is(0.1, service.Current.Desktop.Dim); True(service.Current.Timers.Presets.Count > 0, "keine Presets");
     });
+    Test("Aufgabe zum Anmelden: gültig, ohne Zeitlimit und mit Sonderzeichen im Pfad", () =>
+    {
+        const string exe = @"C:\Eigene & <neue> Dateien\Vortex ui\VortexUI.exe";
+        var root = System.Xml.Linq.XElement.Parse(LogonTask.Xml(exe, "--autostart", "S-1-5-21-1", "Probe & Text"));
+        string Value(string name) => root.Descendants().Single(e => e.Name.LocalName == name).Value;
+        Is(exe, Value("Command")); Is("--autostart", Value("Arguments")); Is(@"C:\Eigene & <neue> Dateien\Vortex ui", Value("WorkingDirectory"));
+        Is("PT0S", Value("ExecutionTimeLimit")); Is("false", Value("DisallowStartIfOnBatteries")); Is("false", Value("StopIfGoingOnBatteries")); Is("LeastPrivilege", Value("RunLevel")); Is("4", Value("Priority"));
+        True(root.Descendants().Where(e => e.Name.LocalName == "UserId").Select(e => e.Value).SequenceEqual(["S-1-5-21-1", "S-1-5-21-1"]), "Benutzer");
+    });
     Test("Testinstanz und normale Instanz benutzen getrennte Signale", () => True(Ipc.InstanceMutex != @"Local\VortexUI.Instance" && Ipc.InstanceMutex.StartsWith(@"Local\VortexUI.Instance."), Ipc.InstanceMutex));
 }
 finally { try { Directory.Delete(folder, true); } catch (IOException) { } }

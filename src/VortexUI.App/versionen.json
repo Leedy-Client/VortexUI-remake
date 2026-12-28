@@ -1,5 +1,16 @@
 [
   {
+    "Version": "0.7.0",
+    "Date": "2026-12-28",
+    "Kind": "Feature",
+    "Title": "VortexUI startet mit dem PC",
+    "Changes": [
+      { "Kind": "New", "Text": "Neuer Schalter in den Einstellungen unter „Start“: „Mit dem PC starten“. Nach dem Einschalten und Anmelden sind Desktop, Taskleiste und Startmenü von VortexUI von selbst da." },
+      { "Kind": "Improved", "Text": "Der Start beim Anmelden wartet nicht mehr auf die übrigen Autostart-Programme von Windows. War er schon eingeschaltet, einmal aus- und wieder einschalten." },
+      { "Kind": "Fixed", "Text": "Wer VortexUI gleich nach dem Anmelden selbst öffnete, bekam durch den Autostart zusätzlich das Einstellungsfenster zu sehen." }
+    ]
+  },
+  {
     "Version": "0.6.0",
     "Date": "2026-12-27",
     "Kind": "Feature",

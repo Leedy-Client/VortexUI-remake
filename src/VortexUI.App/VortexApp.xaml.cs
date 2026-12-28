@@ -7,7 +7,7 @@ namespace VortexUI.App;
 public sealed record StartOptions(bool Safe, bool Activate, bool NoActivate, bool Recovered, bool Autostart, int Preview, string? Page = null, string? UpdatedFrom = null, bool Designs = false)
 {
     public static StartOptions Parse(string[] args) => new(
-        args.Contains("--safe"), args.Contains("--activate"), args.Contains("--no-activate"), args.Contains("--recovered"), args.Contains("--autostart"),
+        args.Contains("--safe"), args.Contains("--activate"), args.Contains("--no-activate"), args.Contains("--recovered"), args.Contains(VortexUI.Platform.Autostart.Argument),
         args.Contains("--preview=2") ? 2 : args.Contains("--preview") ? 1 : 0,
         args.FirstOrDefault(a => a.StartsWith("--page=", StringComparison.Ordinal))?[7..],
         args.FirstOrDefault(a => a.StartsWith("--updated=", StringComparison.Ordinal))?[10..],
