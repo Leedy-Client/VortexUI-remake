@@ -1,5 +1,22 @@
 [
   {
+    "Version": "0.8.0",
+    "Date": "2026-12-28",
+    "Kind": "Feature",
+    "Title": "Eigene Update-Quelle, Import und neue Oberfläche",
+    "Changes": [
+      { "Kind": "New", "Text": "VortexUI-remake ist eine veränderte Fassung von VortexUI. Updates kommen ab dieser Version aus einem eigenen Repository und sind mit einem eigenen Schlüssel signiert." },
+      { "Kind": "New", "Text": "In den Einstellungen unter „Updates“ kannst du die Daten der Originalversion aus einem Ordner importieren: Einstellungen, Layouts, Timer, eigene Widgets, Symbole, Liedtexte und den Discord-Zugang." },
+      { "Kind": "Improved", "Text": "Neue Oberfläche mit neutralen Grautönen und einfarbigen Akzentflächen. Die Einstellungen sind in Gruppen sortiert und durchgehend deutsch beschriftet." },
+      { "Kind": "Improved", "Text": "Der Rechner versteht jetzt Eingaben wie „2π“ und „1.234,56“ und rechnet mit großen Ergebnissen wie „2E+15“ weiter." },
+      { "Kind": "Fixed", "Text": "Startmenü: Ein Klick auf „Alle Apps“ direkt nach einer Suche springt nicht mehr zurück auf „Start“. Findet die Suche nichts, steht dort „Keine Treffer.“" },
+      { "Kind": "Fixed", "Text": "Taskleiste: Bei einer freien, senkrechten Leiste erscheint die Fenstervorschau neben ihr. Eine ausgeblendete Leiste kommt wieder hervor, wenn du ihre Bildschirmkante änderst." },
+      { "Kind": "Fixed", "Text": "Das Akkusymbol zeigt beim Laden und bei vollem Akku die richtige Stufe." },
+      { "Kind": "Fixed", "Text": "Die älteste von sechs Sicherungen lässt sich wieder einspielen. Bisher wurde sie dabei gelöscht." },
+      { "Kind": "Fixed", "Text": "Eine neue Version löst die laufende auch dann ab, wenn deren Datei zum Beispiel „VortexUI-0.6.0.exe“ oder „VortexUI-remake.exe“ heißt." }
+    ]
+  },
+  {
     "Version": "0.7.0",
     "Date": "2026-12-28",
     "Kind": "Feature",

@@ -12,7 +12,7 @@ public sealed class MotionExclusion
     public string Name { get; set; } = "";
 }
 
-/// <summary>Einstellungen der Seite „Window Motion Settings“.</summary>
+/// <summary>Einstellungen der Seite „Fensteranimationen“.</summary>
 public sealed class WindowMotionSettings
 {
     public bool Open { get; set; } = true;
@@ -54,8 +54,8 @@ public sealed class WindowMotionSettings
 
     public static string NameOf(WindowMotionStyle style) => style switch
     {
-        WindowMotionStyle.TaskbarMorph => "Taskbar Morph", WindowMotionStyle.SmoothZoom => "Smooth Zoom", WindowMotionStyle.LiquidExpansion => "Liquid Expansion",
-        WindowMotionStyle.FadeScale => "Fade & Scale", WindowMotionStyle.MinimalMotion => "Minimal Motion", _ => "Vortex Flow",
+        WindowMotionStyle.TaskbarMorph => "Entfalten", WindowMotionStyle.SmoothZoom => "Zoom", WindowMotionStyle.LiquidExpansion => "Tropfen",
+        WindowMotionStyle.FadeScale => "Einblenden", WindowMotionStyle.MinimalMotion => "Minimal", _ => "S-Kurve",
     };
 
     public static string Describe(WindowMotionStyle style) => style switch

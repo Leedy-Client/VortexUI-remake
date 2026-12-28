@@ -41,7 +41,7 @@ internal static class UpdateHelper
 
     private static int RestoreConfiguration(UpdateJob job)
     {
-        RestorePoint.Create(job.From, "Vor dem Wiederherstellen");
+        RestorePoint.Create(job.From, "Vor dem Wiederherstellen", spare: job.RestorePoint);
         var done = RestorePoint.Restore(job.RestorePoint);
         Finish(job, done, done ? "Die Einstellungen aus dem Wiederherstellungspunkt sind wieder aktiv." : "Der Wiederherstellungspunkt ist unvollständig. Deine Einstellungen wurden nicht verändert.");
         Launch(job, []);

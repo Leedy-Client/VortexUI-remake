@@ -517,6 +517,19 @@ public sealed class UpdateService : IDisposable
     public void RestoreConfiguration(RestorePoint point)
     {
         if (!VxDialog.Confirm("Einstellungen wiederherstellen?", $"Einstellungen, Layouts, eigene Widgets und Symbole kehren auf den Stand vom {point.CreatedUtc.ToLocalTime():d. MMMM yyyy, HH:mm} Uhr zurück. Der jetzige Stand wird vorher gesichert.\n\nVortexUI wird dafür neu gestartet.", "Neu starten und wiederherstellen")) return;
+        HandConfiguration(point);
+    }
+
+    /// <summary>Übernimmt alles aus dem Datenordner eines anderen VortexUI, zum Beispiel der Originalversion.</summary>
+    public void ImportConfiguration(string folder)
+    {
+        if (!VxDialog.Confirm("Daten importieren?", $"Einstellungen, Layouts, Timer, eigene Widgets und Symbole werden durch die Daten aus diesem Ordner ersetzt:\n{folder}\n\nDer jetzige Stand wird vorher gesichert. VortexUI wird dafür neu gestartet.", "Neu starten und importieren")) return;
+        try { HandConfiguration(RestorePoint.Import(folder)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { VxDialog.Info("Import nicht möglich", ex.Message); }
+    }
+
+    private void HandConfiguration(RestorePoint point)
+    {
         if (!Hand(new UpdateJob { Kind = "config", RestorePoint = point.Folder, To = Current.ToString() }, "", _host.HasDesktop)) VxDialog.Info("Wiederherstellen nicht möglich", Error);
     }
 

@@ -100,7 +100,7 @@ public static class Ui
         .Res(Border.BackgroundProperty, "CardBrush").Res(Border.BorderBrushProperty, "CardStrokeBrush").Res(Border.CornerRadiusProperty, "ItemRadius");
 
     /// <summary>Das V-Zeichen aus der Vorlage als Vektor.</summary>
-    public static FrameworkElement Logo(double size, bool glow = true)
+    public static FrameworkElement Logo(double size)
     {
         var grid = new Grid { Width = size, Height = size, IsHitTestVisible = false };
         var left = new Path { Data = Geometry.Parse("M4,12 L30,12 L50,62 L50,90 L42,90 Z"), Stretch = Stretch.None };
@@ -109,8 +109,6 @@ public static class Ui
         right.SetResourceReference(Shape.FillProperty, "AccentBrightBrush");
         var canvas = new Canvas { Width = 100, Height = 100, Children = { left, right } };
         grid.Children.Add(new Viewbox { Child = canvas });
-        if (glow && VortexHost.Current.Settings.Current.Theme.Glow > 0)
-            grid.Effect = new DropShadowEffect { Color = VortexHost.Current.Theme.Accent, BlurRadius = size * 0.55, ShadowDepth = 0, Opacity = 0.85 * VortexHost.Current.Settings.Current.Theme.Glow };
         return grid;
     }
 

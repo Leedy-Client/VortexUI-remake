@@ -143,13 +143,13 @@ public abstract class Widget : Grid
     /// <summary>Kopfzeile im Stil der Vorlage: Symbol im Akzentfeld, Titel, optional Knöpfe rechts.</summary>
     protected static DockPanel Header(string glyph, string title, params UIElement[] actions)
     {
-        var badge = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(7), Child = Ui.Glyph(glyph, 13) }.Res(Border.BackgroundProperty, "AccentGradient");
+        var icon = Ui.Glyph(glyph, 15, "TextDimBrush");
         var panel = new DockPanel { LastChildFill = true, Height = 30 };
         var right = Ui.Row(2, actions).Dock(Dock.Right);
         panel.Children.Add(right);
-        panel.Children.Add(badge.Dock(Dock.Left));
+        panel.Children.Add(icon.Dock(Dock.Left));
         var text = Ui.Text(title, 15, weight: FontWeights.SemiBold, display: true);
-        text.Margin = new Thickness(11, 0, 8, 0);
+        text.Margin = new Thickness(10, 0, 8, 0);
         panel.Children.Add(text);
         return panel;
     }

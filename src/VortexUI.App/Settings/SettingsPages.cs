@@ -26,7 +26,7 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
     {
         var form = new Form();
         var active = host.IsActive;
-        form.Title(active ? "VortexUI ist aktiv" : "Willkommen bei VortexUI", active
+        form.Title(active ? "VortexUI ist aktiv" : "VortexUI ist ausgeschaltet", active
             ? "Taskleiste, Startmenü und Desktop werden gerade von VortexUI gestellt."
             : "VortexUI legt einen eigenen Desktop über Windows und blendet die Windows-Taskleiste aus. Der Explorer läuft im Hintergrund weiter, ein Wächter stellt bei Problemen alles wieder her.");
         var button = active
@@ -38,7 +38,7 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
 
         Startup(form.Group("Start"));
 
-        form.Group("Das solltest du kennen");
+        form.Group("Tastenkombinationen");
         form.Row("Windows-Taste", "Öffnet das VortexUI-Startmenü. Kombinationen wie Win+E oder Win+V bleiben wie gewohnt.", Key("Win"));
         form.Row("Notfall: sofort zurück zu Windows", "Funktioniert auch, wenn VortexUI nicht mehr reagiert.", Key(Display(S.Hotkeys.Emergency)));
         form.Row("Desktop bearbeiten", "Widgets verschieben, skalieren, hinzufügen. Auch per Rechtsklick auf den Desktop.", Key(Display(S.Hotkeys.EditMode)));
@@ -49,7 +49,7 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
     /// <summary>Steht auf den Seiten "Start" und "Allgemein".</summary>
     private void Startup(Form form)
     {
-        form.Toggle("Mit dem PC starten", "PC einschalten, anmelden, und Desktop, Taskleiste und Startmenü von VortexUI sind von selbst da. Du musst nichts mehr öffnen.", () => Autostart.IsEnabled, v =>
+        form.Toggle("Mit dem PC starten", "Desktop, Taskleiste und Startmenü von VortexUI erscheinen direkt nach der Anmeldung.", () => Autostart.IsEnabled, v =>
         {
             try { Autostart.Set(v); }
             catch (Exception ex)
@@ -146,7 +146,7 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
         form.Slider("Symbolgröße", null, 0.35, 0.8, 0.01, () => S.Taskbar.IconScale, Set<double>(section, (s, v) => s.Taskbar.IconScale = v), Percent);
         form.Toggle("Beschriftungen", "Zeigt Fenstertitel neben den Symbolen (waagerechte Leiste)", () => S.Taskbar.ShowLabels, Set<bool>(section, (s, v) => s.Taskbar.ShowLabels = v));
 
-        form.Button("Hover-Animationen", Hover.Enabled ? $"Stil: {HoverCharacter.NameOf(Hover.Style)}" : "Ausgeschaltet", "Taskbar Motion Settings", () => window.Navigate("taskmotion"));
+        form.Button("Hover-Animationen", Hover.Enabled ? $"Stil: {HoverCharacter.NameOf(Hover.Style)}" : "Ausgeschaltet", "Bewegung einstellen", () => window.Navigate("taskmotion"));
         form.Button("Startsymbol", $"Aktuell: {host.Brand.Name(S.Taskbar.Brand)}", "Symbol anpassen", () => window.Navigate("branding"));
 
         form.Group("Verhalten");
@@ -203,7 +203,7 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
         form.Group("Themes").Custom(PresetGallery());
         form.Group("Farben");
         form.Color("Akzentfarbe", null, () => S.Theme.Accent, Set<string>(section, (s, v) => s.Theme.Accent = v));
-        form.Color("Zweite Akzentfarbe", "Für Verläufe und Blütenblätter", () => S.Theme.Accent2, Set<string>(section, (s, v) => s.Theme.Accent2 = v));
+        form.Color("Zweite Akzentfarbe", "Für Blütenblätter, Diagramme und Hinweispunkte", () => S.Theme.Accent2, Set<string>(section, (s, v) => s.Theme.Accent2 = v));
         form.TextBox("Grundton der Flächen", "Hex-Wert, am besten sehr dunkel", () => S.Theme.Panel, v =>
         {
             if (v.Trim() is ['#', .. { Length: 6 } hex] && hex.All(Uri.IsHexDigit)) host.Settings.Update(section, s => s.Theme.Panel = "#" + hex.ToUpperInvariant());
@@ -211,7 +211,7 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
         }, 110);
         form.Toggle("Farben aus dem Hintergrund", "Akzente und Grundton folgen dem Bild. Die Auswahl oben ruht dann.", () => S.Theme.Adaptive.Accent, Set<bool>(section, (s, v) => s.Theme.Adaptive.Accent = v));
         form.Group("Glas und Schrift");
-        form.Button("Liquid Glass", $"Material: {GlassMaterials.Name(S.Theme.Glass.Material)}", "Glas einstellen", () => window.Navigate("glass"));
+        form.Button("Glas", $"Material: {GlassMaterials.Name(S.Theme.Glass.Material)}", "Glas einstellen", () => window.Navigate("glass"));
         var installed = Fonts.SystemFontFamilies.Select(f => f.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string[] fonts = ["Segoe UI Variable Display", "Segoe UI", "Bahnschrift", "Yu Gothic UI", "Century Gothic", "Corbel", "Calibri", "Consolas"];
         form.Choice("Schrift für Überschriften und Uhr", null, fonts.Where(f => installed.Contains(f) || f == S.Theme.Font).Select(f => (f, f)).ToList(), () => S.Theme.Font, Set<string>(section, (s, v) => s.Theme.Font = v));
@@ -228,8 +228,8 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
         form.Slider("Geschwindigkeit", null, 0.5, 2, 0.1, () => S.Animations.Speed, Set<double>(section, (s, v) => s.Animations.Speed = v), v => $"{v:0.0}×");
         form.Segments("Startmenü", null, [(MenuAnimation.SlideFade, "Gleiten"), (MenuAnimation.Zoom, "Zoom"), (MenuAnimation.Fade, "Einblenden")], () => S.Animations.Menu, Set<MenuAnimation>(section, (s, v) => s.Animations.Menu = v));
         form.Toggle("Kacheln in Widgets beim Überfahren vergrößern", "Für die Leiste gibt es eigene Einstellungen", () => S.Animations.HoverEffects, Set<bool>(section, (s, v) => s.Animations.HoverEffects = v));
-        form.Button("Taskleiste", "Bewegung, Form und Licht unter der Maus", "Taskbar Motion Settings", () => window.Navigate("taskmotion"));
-        form.Button("Fenster", "Öffnen, Schließen und Minimieren von Programmen", "Window Motion Settings", () => window.Navigate("windowmotion"));
+        form.Button("Taskleiste", "Bewegung, Form und Licht unter der Maus", "Hover-Animationen", () => window.Navigate("taskmotion"));
+        form.Button("Fenster", "Öffnen, Schließen und Minimieren von Programmen", "Fensteranimationen", () => window.Navigate("windowmotion"));
         PerformanceToggle(form);
         form.Group("Blütenblätter");
         form.Toggle("Fallende Blütenblätter", null, () => S.Desktop.Petals, Set<bool>(SettingsSection.Desktop, (s, v) => s.Desktop.Petals = v));

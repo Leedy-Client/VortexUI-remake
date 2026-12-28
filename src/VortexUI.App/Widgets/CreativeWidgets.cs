@@ -200,7 +200,7 @@ public sealed class TextWidget : Widget
         var color = Color.FromRgb(0xFF, 0xFF, 0xFF);
         switch (Option("tone", "auto"))
         {
-            case "accent": _text.Res(TextBlock.ForegroundProperty, "AccentGradient"); color = (Color)Application.Current.FindResource("AccentColor"); break;
+            case "accent": _text.Res(TextBlock.ForegroundProperty, "AccentBrightBrush"); color = (Color)Application.Current.FindResource("AccentColor"); break;
             case "own": color = ThemeService.Parse(Option("color", "#FF9ECF"), color); _text.Foreground = ThemeService.Solid(color); break;
             default: _text.Res(TextBlock.ForegroundProperty, "TextBrush"); break;
         }
@@ -240,7 +240,7 @@ public sealed class TextWidget : Widget
         FlagRow(form, "Fett", null, "bold", true, Apply);
         FlagRow(form, "Kursiv", null, "italic", false, Apply);
         form.Segments("Ausrichtung", null, [("left", "Links"), ("center", "Mitte"), ("right", "Rechts")], () => Option("align", "center"), v => Set("align", v));
-        form.Segments("Farbe", "Automatisch richtet sich nach dem Hintergrund", [("auto", "Automatisch"), ("accent", "Akzentverlauf"), ("own", "Eigene")], () => Option("tone", "auto"), v => Set("tone", v));
+        form.Segments("Farbe", "Automatisch richtet sich nach dem Hintergrund", [("auto", "Automatisch"), ("accent", "Akzentfarbe"), ("own", "Eigene")], () => Option("tone", "auto"), v => Set("tone", v));
         form.Color("Farbton", null, () => Option("color", "#FF9ECF"), v => { SetOption("color", v); Set("tone", "own"); });
         form.Segments("Effekt", null, [("none", "Ohne"), ("shadow", "Schatten"), ("glow", "Leuchten")], () => Option("effect", "shadow"), v => Set("effect", v));
     }

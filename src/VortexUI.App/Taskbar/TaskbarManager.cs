@@ -165,15 +165,13 @@ public sealed class TaskbarManager
         var pins = _host.Settings.Current.Taskbar.Pinned;
         int from = pins.IndexOf(pin), to = pins.IndexOf(target);
         if (from < 0 || to < 0 || from == to) return;
-        pins.RemoveAt(from);
-        pins.Insert(to, pin);
-        _host.Settings.SaveSoon();
+        _host.Settings.Update(SettingsSection.None, _ => { pins.RemoveAt(from); pins.Insert(to, pin); });
         UpdateItems();
         foreach (var bar in _bars) bar.UpdateItems();
     }
 }
 
-/// <summary>Anheften in Leiste und Startmenü.</summary>
+/// <summary>Anheften in Leiste und Startmenü. Listen ändern sich nur in Update, weil im Hintergrund gespeichert wird.</summary>
 public static class Pins
 {
     private static readonly string[] BarDefaults = ["Explorer", "Datei-Explorer", "File Explorer", "Google Chrome", "Firefox", "Microsoft Edge", "Spotify", "Discord", "Steam"];
@@ -186,19 +184,14 @@ public static class Pins
     /// <summary>Füllt beim ersten Start mit Programmen, die wirklich installiert sind.</summary>
     public static void EnsureDefaults(SettingsService settings)
     {
-        var s = settings.Current;
         if (AppCatalog.Apps.Count == 0) return;
-        if (!s.Taskbar.PinsInitialized)
+        if (!settings.Current.Taskbar.PinsInitialized)
         {
-            s.Taskbar.PinsInitialized = true;
-            s.Taskbar.Pinned = Pick(BarDefaults, 6);
-            settings.SaveSoon();
+            settings.Update(SettingsSection.None, s => (s.Taskbar.PinsInitialized, s.Taskbar.Pinned) = (true, Pick(BarDefaults, 6)));
         }
-        if (!s.StartMenu.PinsInitialized)
+        if (!settings.Current.StartMenu.PinsInitialized)
         {
-            s.StartMenu.PinsInitialized = true;
-            s.StartMenu.Pinned = Pick(MenuDefaults, 15);
-            settings.SaveSoon();
+            settings.Update(SettingsSection.None, s => (s.StartMenu.PinsInitialized, s.StartMenu.Pinned) = (true, Pick(MenuDefaults, 15)));
         }
     }
 
@@ -210,16 +203,13 @@ public static class Pins
 
     public static void Toggle(SettingsService settings, SettingsSection section, List<PinnedApp> list, string id, string name)
     {
-        if (list.RemoveAll(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) == 0) list.Add(new PinnedApp { Id = id, Name = name });
-        settings.Notify(section);
+        settings.Update(section, _ => { if (list.RemoveAll(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) == 0) list.Add(new PinnedApp { Id = id, Name = name }); });
     }
 
     public static void Shift(SettingsService settings, SettingsSection section, List<PinnedApp> list, PinnedApp pin, int by)
     {
         var index = list.IndexOf(pin);
         if (index < 0 || index + by < 0 || index + by >= list.Count) return;
-        list.RemoveAt(index);
-        list.Insert(index + by, pin);
-        settings.Notify(section);
+        settings.Update(section, _ => { list.RemoveAt(index); list.Insert(index + by, pin); });
     }
 }

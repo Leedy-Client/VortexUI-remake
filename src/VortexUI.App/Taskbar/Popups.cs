@@ -54,6 +54,10 @@ public sealed class FlyoutWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => _ready = true);
     }
 
+    /// <summary>Kante, an der die Leiste liegt. Bei einer freien Leiste die, zu der sie am ehesten gehört.</summary>
+    public static DockEdge SideOf(TaskbarSettings config, Box bar, Box monitor) => config.Edge != DockEdge.Free ? config.Edge
+        : config.FreeVertical ? (bar.X > monitor.CenterX ? DockEdge.Right : DockEdge.Left) : bar.Y > monitor.CenterY ? DockEdge.Bottom : DockEdge.Top;
+
     /// <summary>Passt Größe und Platz an den Inhalt an. Wird auch gerufen, wenn der Inhalt im offenen Zustand wächst oder schrumpft.</summary>
     public DockEdge Fit()
     {
@@ -62,7 +66,7 @@ public sealed class FlyoutWindow : Window
         double cx = _center.X, cy = _center.Y;
         const double gap = 10;
         var monitor = new Box(0, 0, _bar.Monitor.WidthDip, _bar.Monitor.HeightDip);
-        var edge = config.Edge == DockEdge.Free ? config.FreeVertical ? (b.X > monitor.CenterX ? DockEdge.Right : DockEdge.Left) : (b.Y > monitor.CenterY ? DockEdge.Bottom : DockEdge.Top) : config.Edge;
+        var edge = SideOf(config, b, monitor);
         if (_glass is not { } glass || _closing) return edge;
         glass.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var size = glass.DesiredSize;
@@ -143,12 +147,11 @@ public sealed class PreviewWindow : Window
         var b = bar.Bounds;
         double cx = bar.Outer.X + origin.X, cy = bar.Outer.Y + origin.Y;
         double gap = BarMotionDriver.Active ? 15 : 8; // Platz für die Wölbung unter dem Symbol
-        var box = (_host.Settings.Current.Taskbar.Edge switch
+        var box = (FlyoutWindow.SideOf(_host.Settings.Current.Taskbar, b, monitor) switch
         {
             DockEdge.Top => new Box(cx - width / 2, b.Bottom + gap, width, height),
             DockEdge.Left => new Box(b.Right + gap, cy - height / 2, width, height),
             DockEdge.Right => new Box(b.X - gap - width, cy - height / 2, width, height),
-            DockEdge.Free when b.Y < monitor.CenterY => new Box(cx - width / 2, b.Bottom + 8, width, height),
             _ => new Box(cx - width / 2, b.Y - gap - height, width, height),
         }).ClampInto(new Box(8, 8, monitor.Width - 16, monitor.Height - 16));
 

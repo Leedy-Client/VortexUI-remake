@@ -310,6 +310,9 @@ public sealed class AppMixer : IDisposable
 
 public static class Processes
 {
+    /// <summary>Alle laufenden VortexUI, auch unter dem Dateinamen eines Downloads.</summary>
+    public static System.Diagnostics.Process[] VortexUi() => [.. System.Diagnostics.Process.GetProcesses().Where(p => Ipc.IsApp(p.ProcessName))];
+
     [StructLayout(LayoutKind.Sequential)]
     private struct BasicInformation { public IntPtr ExitStatus, Peb, Affinity, Priority, Id, Parent; }
 

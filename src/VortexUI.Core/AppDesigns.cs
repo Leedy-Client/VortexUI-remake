@@ -131,12 +131,12 @@ public static class AppDesignPresets
 {
     public static readonly IReadOnlyList<AppDesignPreset> All =
     [
-        new("dark", "Dark Liquid Glass", "Dunkles Glas, violette Umrandung, Glanz", new()
+        new("dark", "Rauchglas", "Dunkles Glas, violette Umrandung, Glanz", new()
         {
             Opacity = 0.88, Glass = true, Gloss = 0.6, Blur = true, Background = "#120A24", BackgroundStrength = 0.6, Border = AppDesign.AccentColor, OutlineWidth = 2, Radius = 12,
             Corners = AppCorners.Round, Shadow = 0.5, Glow = 0.35, Material = AppMaterial.Acrylic, Caption = "#150C2A", CaptionText = "#F5F2FF", Shade = AppShade.Dark,
         }),
-        new("frosted", "Frosted Glass", "Helles Milchglas mit weichen Ecken", new()
+        new("frosted", "Milchglas", "Helles Milchglas mit weichen Ecken", new()
         {
             Opacity = 0.84, Glass = true, Gloss = 0.4, Blur = true, Background = "#CFC6E8", BackgroundStrength = 0.35, Accent = "#D9D0F2", Border = AppDesign.AccentColor, OutlineWidth = 1, Radius = 10,
             Corners = AppCorners.Round, Shadow = 0.4, Material = AppMaterial.Acrylic,
@@ -188,7 +188,7 @@ public static class AppSupport
 {
     public static string NameOf(AppFeature feature) => feature switch
     {
-        AppFeature.Glass => "Liquid Glass", AppFeature.Opacity => "Durchsicht", AppFeature.Blur => "Hintergrundunschärfe", AppFeature.Background => "Hintergrundfarbe",
+        AppFeature.Glass => "Glas", AppFeature.Opacity => "Durchsicht", AppFeature.Blur => "Hintergrundunschärfe", AppFeature.Background => "Hintergrundfarbe",
         AppFeature.Border => "Fensterrahmenfarbe", AppFeature.Outline => "Umrandung", AppFeature.Radius => "Ecken", AppFeature.Shadow => "Schatten und Leuchten",
         AppFeature.Material => "Fensterhintergrund", AppFeature.Caption => "Titelleistenfarbe", AppFeature.Shade => "Dunkle Titelleiste", _ => "Akzentfarbe",
     };
@@ -202,7 +202,7 @@ public static class AppSupport
     public static string? Blocked(string? exePath, string? windowClass = null, bool isGame = false)
     {
         var name = Path.GetFileNameWithoutExtension(exePath ?? "");
-        if (name.StartsWith("Vortex", StringComparison.OrdinalIgnoreCase) && name.ToLowerInvariant() is "vortexui" or "vortexguard") return "VortexUI selbst gestaltest du unter Design und Liquid Glass.";
+        if (name.StartsWith("Vortex", StringComparison.OrdinalIgnoreCase) && name.ToLowerInvariant() is "vortexui" or "vortexguard") return "VortexUI selbst gestaltest du unter Design und Glas.";
         if (windowClass is not null && Shell.Contains(windowClass, StringComparer.OrdinalIgnoreCase)) return "Teil der Windows-Oberfläche, bleibt als Rückfallebene unverändert.";
         if (isGame || exePath is not null && GameFolders.Any(f => exePath.Contains(f, StringComparison.OrdinalIgnoreCase)))
             return "Spiel: bleibt unberührt, damit Leistung und Schutzprogramme nicht gestört werden.";

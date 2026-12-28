@@ -71,7 +71,7 @@ public sealed class VortexSettings
         StartMenu.Opacity = Clamp(StartMenu.Opacity, 0.2, 1, 0.82);
         StartMenu.Pinned ??= [];
         Theme.GlassOpacity = Clamp(Theme.GlassOpacity, 0, 1, 0.55);
-        Theme.Glow = Clamp(Theme.Glow, 0, 1, 0.6);
+        Theme.Glow = Clamp(Theme.Glow, 0, 1, 0);
         Theme.CornerRadius = Clamp(Theme.CornerRadius, 0, 32, 18);
         Desktop.IntervalMinutes = Clamp(Desktop.IntervalMinutes, 1, 1440, 15);
         Desktop.Dim = Clamp(Desktop.Dim, 0, 0.8, 0);
@@ -309,7 +309,7 @@ public sealed class ThemeSettings
     public string Panel { get; set; } = "#0A0718";
     public double GlassOpacity { get; set; } = 0.55; // Normalize ersetzt die alte Vorgabe durch die Tönung des Materials.
     public bool Blur { get; set; } = true;
-    public double Glow { get; set; } = 0.6;
+    public double Glow { get; set; }
     public double CornerRadius { get; set; } = 18;
     public string Font { get; set; } = "Segoe UI Variable Display";
     public GlassSettings Glass { get; set; } = GlassMaterials.Create(GlassMaterial.Purple);

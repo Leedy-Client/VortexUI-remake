@@ -235,7 +235,7 @@ public sealed class Form
     {
         var button = new Button { MinWidth = 210 }.Res(FrameworkElement.StyleProperty, "CardButton");
         var recording = false;
-        void Load() { recording = false; button.Content = Hotkey.TryParse(get(), out var h) ? h.ToDisplayString() : "Nicht belegt"; }
+        void Load() { recording = false; button.FontSize = 13; button.Content = Hotkey.TryParse(get(), out var h) ? h.ToDisplayString() : "Nicht belegt"; }
         Load();
         _refresh.Add(Load);
         button.Click += (_, _) => { recording = true; button.Content = "Tasten drücken …"; button.Focus(); };
@@ -254,7 +254,6 @@ public sealed class Form
                 : !hotkey.IsSafeGlobal ? "Bitte eine Kombination wählen, die beim Tippen nicht stört, z. B. Strg+Alt+Umschalt+Taste."
                 : validate(hotkey.ToString());
             if (problem is not null) { button.Content = problem; button.FontSize = 11; recording = true; return; }
-            button.FontSize = 13;
             set(hotkey.ToString());
             Load();
         };

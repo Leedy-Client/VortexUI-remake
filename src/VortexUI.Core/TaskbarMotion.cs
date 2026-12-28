@@ -2,7 +2,7 @@ namespace VortexUI.Core;
 
 public enum HoverStyle { Smooth, Liquid, Neon, Minimal, Elastic, PremiumGlass }
 
-/// <summary>Einstellungen der Seite „Taskbar Motion Settings“.</summary>
+/// <summary>Einstellungen der Seite „Hover-Animationen“.</summary>
 public sealed class TaskbarMotionSettings
 {
     public bool Enabled { get; set; } = true;
@@ -85,7 +85,10 @@ public sealed record HoverCharacter(double Frequency, double Damping, double Rea
         _ => new(2.7, 0.95, 0.85, 1, 1.15, 1, 1.25, 0.8, 0.85, 0.8, 0.3),
     };
 
-    public static string NameOf(HoverStyle style) => style == HoverStyle.PremiumGlass ? "Premium Glass" : style.ToString();
+    public static string NameOf(HoverStyle style) => style switch
+    {
+        HoverStyle.Smooth => "Sanft", HoverStyle.Liquid => "Flüssig", HoverStyle.Elastic => "Federnd", HoverStyle.PremiumGlass => "Glaslinse", _ => style.ToString(),
+    };
     public static string Describe(HoverStyle style) => style switch
     {
         HoverStyle.Smooth => "Ruhig und gleichmäßig",

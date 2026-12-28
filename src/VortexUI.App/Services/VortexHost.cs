@@ -21,7 +21,7 @@ public sealed class VortexHost
     private KeyboardHook? _keyboard;
     private volatile bool _active;
     private volatile bool _emergency;
-    private bool _servicesStarted;
+    private bool _servicesStarted, _exiting;
     private SettingsWindow? _settingsWindow;
     private BuilderWindow? _builder;
     private List<IntPtr> _minimizedByUs = [];
@@ -243,6 +243,8 @@ public sealed class VortexHost
 
     public void Exit()
     {
+        if (_exiting) return; // Das Schließen des letzten Fensters ruft Exit erneut auf.
+        _exiting = true;
         Safely("Builder", () => _builder?.CloseForGood());
         _settingsWindow?.CloseForGood();
         Deactivate();

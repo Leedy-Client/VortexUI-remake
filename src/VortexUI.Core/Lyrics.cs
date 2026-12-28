@@ -50,7 +50,7 @@ public sealed class SyncedLyrics
         {
             var line = raw.Trim().TrimStart('\uFEFF');
             var tag = Regex.Match(line, @"^\[offset:\s*([+-]?\d+)\s*\]$", RegexOptions.IgnoreCase);
-            if (tag.Success) { offset = TimeSpan.FromMilliseconds(int.Parse(tag.Groups[1].Value, CultureInfo.InvariantCulture)); continue; }
+            if (tag.Success) { if (int.TryParse(tag.Groups[1].Value, CultureInfo.InvariantCulture, out var ms)) offset = TimeSpan.FromMilliseconds(ms); continue; }
             var stamps = Regex.Match(line, @"^(\s*\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\])+");
             if (!stamps.Success) continue;
             // Wortgenaue Stempel der erweiterten Form (<00:12.34>) werden nicht angezeigt.

@@ -83,7 +83,7 @@ public sealed partial class SettingsPages
 
     private UIElement Branding()
     {
-        var form = new Form().Title("Taskbar Icon & Branding", "Das Symbol, das in der Taskleiste das Startmenü öffnet. Änderungen erscheinen sofort.");
+        var form = new Form().Title("Startsymbol", "Das Symbol, das in der Taskleiste das Startmenü öffnet. Änderungen erscheinen sofort.");
         form.Group("Vorschau").Custom(BrandPreview(), 8);
 
         form.Group("Symbol");

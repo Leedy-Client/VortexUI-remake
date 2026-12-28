@@ -60,23 +60,20 @@ public sealed class LargeClockWidget : ClockWidget
     public override void OnThemeChanged()
     {
         var theme = App.Theme;
-        // Auf hellen Bildern schaltet die Farbanpassung auf dunkle Schrift um, der Verlauf muss mitziehen.
         var ink = (TryFindResource("TextBrush") as SolidColorBrush)?.Color ?? Colors.White;
         var dark = ink.R + ink.G + ink.B < 384;
-        var fill = new LinearGradientBrush(ink, dark ? ThemeService.Mix(theme.Accent, ink, 0.55) : ThemeService.Mix(theme.Accent, Colors.White, 0.68), 90);
-        fill.Freeze();
-        _time.Foreground = fill;
         var glow = dark ? 0 : App.Settings.Current.Theme.Glow;
-        _time.Effect = glow > 0 ? new DropShadowEffect { Color = theme.Accent, BlurRadius = 34, ShadowDepth = 0, Opacity = glow * 0.75 } : null;
-        // Ohne Glasfläche braucht das Datum einen Schatten, damit es auf hellen Bildern lesbar bleibt.
-        _date.Effect = HasPanel || dark ? null : new DropShadowEffect { Color = Colors.Black, BlurRadius = 10, ShadowDepth = 0, Opacity = 0.75 };
+        // Ohne Glasfläche braucht die Schrift einen Schatten, damit sie auf hellen Bildern lesbar bleibt.
+        var shadow = HasPanel || dark ? null : new DropShadowEffect { Color = Colors.Black, BlurRadius = 10, ShadowDepth = 0, Opacity = 0.75 };
+        _date.Effect = shadow;
+        _time.Effect = glow > 0 ? new DropShadowEffect { Color = theme.Accent, BlurRadius = 34, ShadowDepth = 0, Opacity = glow * 0.75 } : shadow;
         ApplyParts();
     }
 
     private void ApplyParts()
     {
         _date.Visibility = Flag("date", true) ? Visibility.Visible : Visibility.Collapsed;
-        _bar.Visibility = Flag("bar", true) ? Visibility.Visible : Visibility.Collapsed;
+        _bar.Visibility = Flag("bar", false) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     protected override void Show(DateTime now)
@@ -89,7 +86,7 @@ public sealed class LargeClockWidget : ClockWidget
     {
         base.BuildConfig(form);
         FlagRow(form, "Datum anzeigen", null, "date", true, ApplyParts);
-        FlagRow(form, "Akzentlinie anzeigen", null, "bar", true, ApplyParts);
+        FlagRow(form, "Akzentlinie anzeigen", null, "bar", false, ApplyParts);
     }
 }
 

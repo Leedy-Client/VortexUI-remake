@@ -46,7 +46,7 @@ public sealed class BuilderInspector : Border
         Title("Widget");
         Numbers(("Breite", () => w.Width, v => w.Width = Math.Clamp(v, CustomWidget.MinSize, CustomWidget.MaxSize)), ("Höhe", () => w.Height, v => w.Height = Math.Clamp(v, CustomWidget.MinSize, CustomWidget.MaxSize)));
         Group("Hintergrund");
-        Choice("Art", [(BackgroundKind.Glass, "Liquid Glass"), (BackgroundKind.Color, "Farbe"), (BackgroundKind.Gradient, "Verlauf"), (BackgroundKind.Image, "Bild"), (BackgroundKind.None, "Durchsichtig")], () => w.Background, v => w.Background = v, rebuild: true);
+        Choice("Art", [(BackgroundKind.Glass, "Glas"), (BackgroundKind.Color, "Farbe"), (BackgroundKind.Gradient, "Verlauf"), (BackgroundKind.Image, "Bild"), (BackgroundKind.None, "Durchsichtig")], () => w.Background, v => w.Background = v, rebuild: true);
         switch (w.Background)
         {
             case BackgroundKind.Glass:
@@ -112,7 +112,7 @@ public sealed class BuilderInspector : Border
 
         Group("Aussehen");
         if (e.Kind is not (ElementKind.Image or ElementKind.Shape)) Color(e.Kind == ElementKind.Icon ? "Symbolfarbe" : "Textfarbe", () => e.Color, v => e.Color = v, "Automatisch");
-        if (e.Kind is ElementKind.Button or ElementKind.Shape) Color("Füllung", () => e.Fill, v => e.Fill = v, "Akzentverlauf");
+        if (e.Kind is ElementKind.Button or ElementKind.Shape) Color("Füllung", () => e.Fill, v => e.Fill = v, "Akzentfarbe");
         if (e.Kind == ElementKind.Icon) Color("Hintergrund", () => e.Fill, v => e.Fill = v, "Ohne");
         if (e.Kind is ElementKind.Button or ElementKind.Image or ElementKind.Icon || e is { Kind: ElementKind.Shape, Shape: ShapeKind.Rectangle })
             Slider("Runde Ecken", 0, Math.Max(20, Math.Ceiling(Math.Min(e.Width, e.Height) / 2)), 1, () => e.Radius, v => e.Radius = v, Pixels);

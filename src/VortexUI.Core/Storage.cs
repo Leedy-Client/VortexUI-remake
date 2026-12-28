@@ -187,7 +187,7 @@ public sealed class SettingsService : IDisposable
 
     public void ResetSettings()
     {
-        lock (_gate) Current = new VortexSettings { General = { FirstRunDone = true } };
+        lock (_gate) { Current = new VortexSettings { General = { FirstRunDone = true } }; Current.Normalize(); }
         Notify(SettingsSection.All & ~SettingsSection.Layouts);
     }
 

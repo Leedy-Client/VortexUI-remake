@@ -34,7 +34,7 @@ public sealed partial class SettingsPages
     private UIElement Glass()
     {
         const SettingsSection section = SettingsSection.Theme;
-        var form = new Form().Title("Liquid Glass", "Ein Material wählen und nach Geschmack verändern. Einzelne Widgets können davon abweichen (Rechtsklick > Konfigurieren).");
+        var form = new Form().Title("Glas", "Ein Material wählen und nach Geschmack verändern. Einzelne Widgets können davon abweichen (Rechtsklick > Konfigurieren).");
         form.Group("Material");
         var gallery = new TilePanel { MinTileWidth = 220, TileHeight = 178, Gap = 10 };
         foreach (var (id, name, description) in GlassMaterials.All)

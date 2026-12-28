@@ -272,6 +272,7 @@ Test("Abgelaufenen Timer verlängern", () => { foreach (var length in new[] { 24
         Is(TimeSpan.FromSeconds(2.5), l.UntilNext(TimeSpan.FromSeconds(8))!.Value); True(l.UntilNext(TimeSpan.FromMinutes(1)) is null, "nach der letzten Zeile");
     });
     Test("Versatz verschiebt nach vorn", () => Is(TimeSpan.FromSeconds(4.5), SyncedLyrics.Parse("[offset:500]\n[00:05.00]a\n[00:09.00]b")!.Lines[0].Time));
+    Test("Unsinniger Versatz wird übergangen", () => Is(TimeSpan.FromSeconds(5), SyncedLyrics.Parse("[offset:99999999999]\n[00:05.00]a\n[00:09.00]b")!.Lines[0].Time));
     Test("Text ohne echte Zeitstempel gilt nie als synchronisiert", () =>
     {
         foreach (var t in new[] { "", "Nur Text\nohne Zeiten", "[00:00.00]a\n[00:00.00]b\n[00:00.00]c", "[ar:Wer]\n[ti:Was]", "[00:01.00]eine Zeile" }) True(SyncedLyrics.Parse(t) is null, $"'{t}' angenommen");
@@ -373,6 +374,13 @@ Test("Abgelaufenen Timer verlängern", () => { foreach (var length in new[] { 24
         foreach (var bad in new[] { "1/0", "2+", "abc", "√-1", ")" }) True(!Calculator.TryEvaluate(bad, out _, out var p) && p.Length > 0, bad);
     });
 
+    Test("Ergebnis lässt sich weiterverwenden", () =>
+    {
+        foreach (var (text, want) in new[] { ("1E+15*2", "2E+15"), ("9,999999E+16/1E+16", "9,999999"), ("1E-10*1E+10", "1"), ("2π-π-π", "0"), ("1.234,56+1", "1.235,56"), ("1,234.5*2", "2.469") })
+        { True(Calculator.TryEvaluate(text, out var v, out var p), $"{text}: {p}"); Is(want, Calculator.Format(v), text); }
+        True(!Calculator.TryEvaluate("2E", out _, out _), "2E");
+    });
+
     Console.WriteLine("Klang");
     Test("Ton landet im richtigen Frequenzband", () =>
     {
@@ -447,6 +455,14 @@ Test("Abgelaufenen Timer verlängern", () => { foreach (var length in new[] { 24
         using var service = new SettingsService();
         Is(GlassMaterial.Purple, service.Current.Theme.Glass.Material); Is(service.Current.Theme.Glass.Tint, service.Current.Theme.GlassOpacity); Is(0.1, service.Current.Desktop.Dim); True(service.Current.Timers.Presets.Count > 0, "keine Presets");
     });
+    Test("Nach dem Zurücksetzen bleibt die nächste Änderung erhalten", () =>
+    {
+        using var service = new SettingsService();
+        service.ResetSettings();
+        var scale = service.Current.Taskbar.Motion.Scale;
+        service.Update(SettingsSection.Animations, s => s.Animations.HoverEffects = false);
+        Is(scale, service.Current.Taskbar.Motion.Scale);
+    });
     Test("Aufgabe zum Anmelden: gültig, ohne Zeitlimit und mit Sonderzeichen im Pfad", () =>
     {
         const string exe = @"C:\Eigene & <neue> Dateien\Vortex ui\VortexUI.exe";
@@ -455,6 +471,11 @@ Test("Abgelaufenen Timer verlängern", () => { foreach (var length in new[] { 24
         Is(exe, Value("Command")); Is("--autostart", Value("Arguments")); Is(@"C:\Eigene & <neue> Dateien\Vortex ui", Value("WorkingDirectory"));
         Is("PT0S", Value("ExecutionTimeLimit")); Is("false", Value("DisallowStartIfOnBatteries")); Is("false", Value("StopIfGoingOnBatteries")); Is("LeastPrivilege", Value("RunLevel")); Is("4", Value("Priority"));
         True(root.Descendants().Where(e => e.Name.LocalName == "UserId").Select(e => e.Value).SequenceEqual(["S-1-5-21-1", "S-1-5-21-1"]), "Benutzer");
+    });
+    Test("Heruntergeladene EXE mit Versionsnummer wird als VortexUI erkannt", () =>
+    {
+        foreach (var name in new[] { "VortexUI", "vortexui", "VortexUI-0.6.0", "VortexUI-0.7.0 (1)", "VortexUI (2)", "VortexUI-remake", "VortexUI-remake (1)", "VortexUI-remake-0.8.0" }) True(Ipc.IsApp(name), name);
+        foreach (var name in new[] { "VortexGuard", "VortexUI.Tests", "VortexUI-Setup", "MeinVortexUI" }) True(!Ipc.IsApp(name), name);
     });
     Test("Testinstanz und normale Instanz benutzen getrennte Signale", () => True(Ipc.InstanceMutex != @"Local\VortexUI.Instance" && Ipc.InstanceMutex.StartsWith(@"Local\VortexUI.Instance."), Ipc.InstanceMutex));
 }

@@ -64,19 +64,21 @@ public sealed class ThemeService(SettingsService settings, ResourceDictionary re
         Set("AccentBrightBrush", Solid(bright));
         Set("Accent2Brush", Solid(Accent2));
         Set("AccentSoftBrush", Solid(WithAlpha(Accent, 0x38)));
-        Set("AccentGradient", Gradient(0, Mix(Accent, Colors.Black, 0.12), Mix(Accent, Accent2, 0.45)));
-        Set("AccentFadeBrush", Gradient(0, WithAlpha(Accent, 0xB0), WithAlpha(Accent, 0x00)));
-        Set("StrokeBrush", Gradient(90, WithAlpha(Mix(Accent, Colors.White, 0.25), 0x90), WithAlpha(Accent, 0x30)));
+        // Volltonfläche unter weißer Schrift. Der Schlüssel heißt weiter so, weil Startsymbole und Widgets ihn benutzen.
+        var fill = Accent;
+        while (AdaptiveEngine.Contrast(1, fill.ToRgb().Luminance) < 4) fill = Mix(fill, Colors.Black, 0.06);
+        Set("AccentGradient", Solid(fill));
+        Set("StrokeBrush", Solid(WithAlpha(Colors.White, 0x24)));
         Set("PanelBrush", Solid(Panel));
-        Set("PopupBrush", Solid(WithAlpha(Mix(Panel, Accent, 0.07), 0xF6)));
-        Set("CardBrush", Solid(WithAlpha(Mix(Accent, Colors.White, 0.45), 0x12)));
-        Set("CardStrokeBrush", Solid(WithAlpha(Mix(Accent, Colors.White, 0.45), 0x1E)));
-        Set("HoverBrush", Solid(WithAlpha(Mix(Accent, Colors.White, 0.4), 0x24)));
-        Set("PressedBrush", Solid(WithAlpha(Mix(Accent, Colors.White, 0.4), 0x3A)));
-        Set("TrackBrush", Solid(WithAlpha(Mix(Accent, Colors.White, 0.6), 0x30)));
-        Set("TextBrush", Solid(Color.FromRgb(0xF5, 0xF2, 0xFF)));
-        Set("TextDimBrush", Solid(WithAlpha(Mix(Accent, Colors.White, 0.82), 0xC4)));
-        Set("TextFaintBrush", Solid(WithAlpha(Mix(Accent, Colors.White, 0.8), 0x88)));
+        Set("PopupBrush", Solid(WithAlpha(Mix(Panel, Colors.White, 0.06), 0xF6)));
+        Set("CardBrush", Solid(WithAlpha(Colors.White, 0x0D)));
+        Set("CardStrokeBrush", Solid(WithAlpha(Colors.White, 0x17)));
+        Set("HoverBrush", Solid(WithAlpha(Colors.White, 0x16)));
+        Set("PressedBrush", Solid(WithAlpha(Colors.White, 0x26)));
+        Set("TrackBrush", Solid(WithAlpha(Colors.White, 0x30)));
+        Set("TextBrush", Solid(Color.FromRgb(0xF4, 0xF4, 0xF4)));
+        Set("TextDimBrush", Solid(WithAlpha(Colors.White, 0xC4)));
+        Set("TextFaintBrush", Solid(WithAlpha(Colors.White, 0x90)));
         Set("DangerBrush", Solid(Color.FromRgb(0xFF, 0x5B, 0x6E)));
         Set("UiFont", new FontFamily($"{t.Font}, Segoe UI Variable Display, Segoe UI"));
         Set("UiTextFont", new FontFamily("Segoe UI Variable Text, Segoe UI"));
@@ -114,13 +116,6 @@ public sealed class ThemeService(SettingsService settings, ResourceDictionary re
     public static SolidColorBrush Solid(Color c)
     {
         var brush = new SolidColorBrush(c);
-        brush.Freeze();
-        return brush;
-    }
-
-    private static LinearGradientBrush Gradient(double angle, Color a, Color b)
-    {
-        var brush = new LinearGradientBrush(a, b, angle);
         brush.Freeze();
         return brush;
     }

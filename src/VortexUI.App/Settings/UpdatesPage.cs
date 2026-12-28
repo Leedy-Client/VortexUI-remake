@@ -122,7 +122,7 @@ public sealed partial class SettingsPages
     {
         var updates = host.Updates;
         var german = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
-        var form = new Form().Title("Updates & Versionen", "Neue Versionen finden, prüfen und sicher installieren");
+        var form = new Form().Title("Updates", "Neue Versionen finden, prüfen und sicher installieren");
         form.Root.Children.Add(UpdateCard());
 
         form.Group("Automatik");
@@ -141,7 +141,7 @@ public sealed partial class SettingsPages
         form.Root.Children.Add(HiddenUpdates());
 
         form.Group("Release-Quelle");
-        form.Button("Quelle", updates.Source.Length == 0 ? "Keine eingestellt" : updates.UsesOfficialSource ? "Offizielle VortexUI-Quelle: " + updates.Source : updates.Source, "Ändern …", ChooseSource);
+        form.Button("Quelle", updates.Source.Length == 0 ? "Keine eingestellt" : updates.UsesOfficialSource ? "Eingebaute Quelle: " + updates.Source : updates.Source, "Ändern …", ChooseSource);
         form.Row("Prüfschlüssel", "Jede Release-Liste muss mit dem passenden geheimen Schlüssel signiert sein", Ui.Text(UpdateService.KeyFingerprint, 12.5, "TextDimBrush"));
 
         form.Group("Wiederherstellung");
@@ -155,6 +155,18 @@ public sealed partial class SettingsPages
         });
         foreach (var point in RestorePoint.List())
             form.Button(point.CreatedUtc.ToLocalTime().ToString("dddd, d. MMMM yyyy, HH:mm", german) + " Uhr", $"{point.Reason} · Version {point.Version}", "Wiederherstellen", () => updates.RestoreConfiguration(point));
+
+        var original = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VortexUI");
+        var shared = original.Equals(VortexPaths.Data, StringComparison.OrdinalIgnoreCase);
+        form.Group("Import");
+        form.Button("Daten der Originalversion", shared
+            ? "Auf diesem PC schon übernommen, beide Versionen benutzen denselben Ordner. Von einem anderen PC oder aus einer Kopie kannst du hier importieren."
+            : "Übernimmt Einstellungen, Layouts, Timer, eigene Widgets, Symbole, Liedtexte und den Discord-Zugang", "Ordner wählen …", () =>
+        {
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Datenordner der Originalversion auswählen" };
+            if (!shared && Directory.Exists(original)) dialog.InitialDirectory = original;
+            if (dialog.ShowDialog(window) == true) updates.ImportConfiguration(dialog.FolderName);
+        });
 
         form.Group("Versionsverlauf");
         form.Custom(Ui.Column(20, [.. ReleaseNotes.History.Where(r => r.Number <= UpdateService.Current).Select(ReleaseNotes.Full)]), 18);

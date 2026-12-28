@@ -38,7 +38,7 @@ public sealed partial class SettingsPages
     private UIElement TaskbarMotionPage()
     {
         void Change(Action<TaskbarMotionSettings> change) => host.Settings.Update(Motions, s => change(s.Taskbar.Motion));
-        var form = new Form().Title("Taskbar Motion Settings", "So reagiert die Leiste auf die Maus. Jede Änderung führt sie sofort an einem Symbol vor.");
+        var form = new Form().Title("Hover-Animationen", "So reagiert die Leiste auf die Maus. Jede Änderung führt sie sofort an einem Symbol vor.");
         MotionNotice(form);
         form.Group();
         form.Toggle("Hover-Animationen", "Aus: Das Symbol wird nur ruhig hervorgehoben", () => Hover.Enabled, v => { Change(m => m.Enabled = v); window.Reload(); });
@@ -76,7 +76,7 @@ public sealed partial class SettingsPages
         void Change(Action<WindowMotionSettings> change) => host.Settings.Update(Flights, s => change(s.Animations.Windows));
         static bool Near(WindowMotionStyle style) => style is WindowMotionStyle.FadeScale or WindowMotionStyle.MinimalMotion;
         void Show() => host.Motion.Demo(new System.Windows.Interop.WindowInteropHelper(window).Handle);
-        var form = new Form().Title("Window Motion Settings", "Programme kommen aus ihrem Symbol in der Leiste und kehren in es zurück. Sie sind dabei sofort bedienbar.");
+        var form = new Form().Title("Fensteranimationen", "Programme kommen aus ihrem Symbol in der Leiste und kehren in es zurück. Sie sind dabei sofort bedienbar.");
         MotionNotice(form);
         if (!host.HasDesktop) form.Group().Info("Wirkt, sobald VortexUI aktiv ist. Einstellen kannst du alles schon jetzt.");
         form.Group();

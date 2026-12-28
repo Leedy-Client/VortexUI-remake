@@ -41,12 +41,12 @@ public static class GlassMaterials
 {
     public static readonly IReadOnlyList<(GlassMaterial Id, string Name, string Description)> All =
     [
-        (GlassMaterial.Clear, "Clear Glass", "Fast unsichtbar, starke Lichtbrechung"),
-        (GlassMaterial.Frosted, "Frosted Glass", "Satiniert, weich gestreutes Licht"),
-        (GlassMaterial.Dark, "Dark Glass", "Rauchglas, ruhig und gut lesbar"),
-        (GlassMaterial.Purple, "Purple Glass", "Violett durchgefärbt, Standard"),
-        (GlassMaterial.Sakura, "Sakura Glass", "Rosé mit warmer Lichtkante"),
-        (GlassMaterial.Crystal, "Crystal Glass", "Dick geschliffen, funkelnde Farbsäume"),
+        (GlassMaterial.Clear, "Klar", "Fast unsichtbar, starke Lichtbrechung"),
+        (GlassMaterial.Frosted, "Milchglas", "Satiniert, weich gestreutes Licht"),
+        (GlassMaterial.Dark, "Rauchglas", "Dunkel, ruhig und gut lesbar"),
+        (GlassMaterial.Purple, "Violett", "Violett durchgefärbt, Standard"),
+        (GlassMaterial.Sakura, "Sakura", "Rosé mit warmer Lichtkante"),
+        (GlassMaterial.Crystal, "Kristall", "Dick geschliffen, funkelnde Farbsäume"),
     ];
 
     public static string Name(GlassMaterial id) => All.First(m => m.Id == id).Name;

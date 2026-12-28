@@ -41,7 +41,7 @@ internal static class SetupActions
     private static List<Process> Running()
     {
         var session = Process.GetCurrentProcess().SessionId;
-        return [.. Process.GetProcessesByName("VortexUI").Where(p => p.Id != Environment.ProcessId && p.SessionId == session)];
+        return [.. Processes.VortexUi().Where(p => p.Id != Environment.ProcessId && p.SessionId == session)];
     }
 
     private static bool IsOwn(Process process)

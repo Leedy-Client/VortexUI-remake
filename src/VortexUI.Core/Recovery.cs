@@ -78,6 +78,9 @@ public static class Ipc
     public static readonly string HealthyEvent = @"Local\VortexUI.Healthy" + Suffix;
     public static string HeartbeatEvent(int pid) => $@"Local\VortexUI.Heartbeat.{pid}";
 
+    /// <summary>Prozessname der App. Downloads heißen „VortexUI-0.7.0.exe“, Browser hängen „ (1)“ an.</summary>
+    public static bool IsApp(string processName) => System.Text.RegularExpressions.Regex.IsMatch(processName, @"^VortexUI(-remake)?(-\d+(\.\d+)*)?( ?\(\d+\))?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     private static string MakeSuffix()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("VORTEXUI_DATA"))) return "";

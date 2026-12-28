@@ -123,7 +123,7 @@ public sealed class StartMenuPages(VortexHost host, StartMenuWindow menu)
         var settings = host.Settings;
         var bar = settings.Current.Taskbar.Pinned;
         var pins = settings.Current.StartMenu.Pinned;
-        var menuPin = pin ?? pins.Find(p => p.Id == id);
+        var menuPin = pin ?? pins.Find(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
         var context = new ContextMenu();
         context.Items.Add(Ui.MenuItem("Öffnen", "\uE8A7", () => menu.Launch(() => Launcher.StartId(id, name))));
         context.Items.Add(Ui.MenuItem("Als Administrator ausführen", "\uE7EF", () => menu.Launch(() => Launcher.StartId(id, name, asAdmin: true))));
@@ -243,7 +243,8 @@ public sealed class StartMenuPages(VortexHost host, StartMenuWindow menu)
         {
             await Task.Delay(120, source.Token);
             var hits = await FileSearch.FindAsync(text, 6, source.Token);
-            if (source.IsCancellationRequested || hits.Count == 0) return;
+            if (source.IsCancellationRequested) return;
+            if (hits.Count == 0) { if (_hits.Count == 1) target.Children.Add(Hint("Keine Treffer.")); return; } // Übrig ist nur "Weitersuchen".
             target.Children.Add(Heading("Dateien"));
             foreach (var hit in hits)
             {

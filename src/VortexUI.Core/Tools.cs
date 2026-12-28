@@ -105,7 +105,7 @@ public static class Calculator
             {
                 if (source[at] == '*') { at++; left *= Unary(); }
                 else if (source[at] == '/') { at++; var right = Unary(); if (right == 0) throw new FormatException("Division durch null"); left /= right; }
-                else if (source[at] is '(' or '√') left *= Unary();
+                else if (source[at] is '(' or '√' or 'π') left *= Unary();
                 else break;
             }
             return left;
@@ -133,7 +133,16 @@ public static class Calculator
             if (source[at] == 'π') { at++; return Math.PI; }
             var start = at;
             while (at < source.Length && (char.IsDigit(source[at]) || source[at] is ',' or '.')) at++;
-            return double.TryParse(source[start..at].Replace('.', ','), NumberStyles.AllowDecimalPoint, German, out var v) ? v : throw new FormatException(at >= source.Length ? "Eingabe unvollständig" : "Eingabe nicht verstanden");
+            // Große Ergebnisse stehen als "2E+15" im Feld und müssen sich weiterrechnen lassen.
+            if (at > start && at < source.Length && source[at] == 'E')
+            {
+                var digits = at + 1 < source.Length && source[at + 1] is '+' or '-' ? at + 2 : at + 1;
+                if (digits < source.Length && char.IsDigit(source[digits])) for (at = digits; at < source.Length && char.IsDigit(source[at]); ) at++;
+            }
+            var number = source[start..at];
+            // Kommen Punkt und Komma vor, trennt das hintere die Nachkommastellen.
+            if (number.Contains('.') && number.Contains(',')) number = number.Replace(number.LastIndexOf('.') > number.LastIndexOf(',') ? "," : ".", "");
+            return double.TryParse(number.Replace('.', ','), NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, German, out var v) ? v : throw new FormatException(at >= source.Length ? "Eingabe unvollständig" : "Eingabe nicht verstanden");
         }
     }
 

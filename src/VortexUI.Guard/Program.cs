@@ -43,7 +43,7 @@ internal static class Program
     private static int RestoreNow()
     {
         Log.Info("Manuelle Wiederherstellung.");
-        var apps = Process.GetProcessesByName("VortexUI").Where(p => p.Id != Environment.ProcessId).ToArray();
+        var apps = Processes.VortexUi().Where(p => p.Id != Environment.ProcessId).ToArray();
         RequestExit();
         foreach (var app in apps) StopProcess(app, 4000);
         var done = ExplorerTaskbar.Restore();

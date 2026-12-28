@@ -119,7 +119,9 @@ public sealed class BatteryWidget : Widget
     public override void Start() { Update(); _timer.Start(); }
     public override void Stop() => _timer.Stop();
 
-    public static string Glyph(BatteryState b) => !b.Present ? "\uE83E" : ((char)((b.Charging ? 0xE85A : 0xE850) + Math.Clamp(b.Percent / 10, 0, 9))).ToString();
+    // Die Symbolreihen laufen nicht durch: Laden endet bei Stufe 8, Entladen bei 9, die letzten Stufen liegen davor.
+    public static string Glyph(BatteryState b) => !b.Present || b.Charging && b.Percent >= 90 ? "\uE83E" : b.Percent >= 100 ? "\uE83F"
+        : ((char)((b.Charging ? 0xE85A : 0xE850) + Math.Max(0, b.Percent / 10))).ToString();
 
     public static string Describe(BatteryState b) => !b.Present ? "Dieser PC hat keinen Akku"
         : b.Charging ? "Wird geladen" : b.OnAc ? "Netzbetrieb"

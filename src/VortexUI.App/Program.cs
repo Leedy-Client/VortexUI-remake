@@ -52,7 +52,7 @@ internal static class Program
         {
             var own = Environment.ProcessPath!;
             var session = Process.GetCurrentProcess().SessionId;
-            var running = Process.GetProcessesByName("VortexUI").Where(p => p.Id != Environment.ProcessId && p.SessionId == session).Select(p => (Process: p, Path: p.MainModule!.FileName)).ToList();
+            var running = Processes.VortexUi().Where(p => p.Id != Environment.ProcessId && p.SessionId == session).Select(p => (Process: p, Path: p.MainModule!.FileName)).ToList();
             return running.All(r => !r.Path.Equals(own, StringComparison.OrdinalIgnoreCase) && FileVersionInfo.GetVersionInfo(r.Path).FileVersion != FileVersionInfo.GetVersionInfo(own).FileVersion) ? running : [];
         }
         catch (Exception ex) { Log.Warn("Laufende Version nicht feststellbar: " + ex.Message); return []; }
@@ -89,7 +89,7 @@ internal static class Program
     {
         var session = SessionState.Load();
         if (!session.Active) return;
-        var alive = session.AppPid != Environment.ProcessId && Process.GetProcessesByName("VortexUI").Any(p => p.Id == session.AppPid);
+        var alive = session.AppPid != Environment.ProcessId && Processes.VortexUi().Any(p => p.Id == session.AppPid);
         if (alive) return;
         Log.Warn("Vorherige Sitzung wurde nicht sauber beendet, Windows-Taskleiste wird wiederhergestellt.");
         ExplorerTaskbar.Restore();

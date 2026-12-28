@@ -94,13 +94,12 @@ public sealed partial class SettingsPages
 
     private static Button LibraryCard(string glyph, string name, string hint, string tip, Action click)
     {
-        var badge = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(12), Child = Ui.Glyph(glyph, 18) }.Res(Border.BackgroundProperty, "AccentGradient");
-        ((TextBlock)badge.Child).Foreground = Brushes.White;
+        var badge = new Border { Width = 42, Height = 42, Child = Ui.Glyph(glyph, 18) }.Res(Border.BackgroundProperty, "HoverBrush").Res(Border.CornerRadiusProperty, "SmallRadius");
         var description = Ui.Text(hint, 11.5, "TextFaintBrush");
         (description.TextWrapping, description.MaxHeight) = (TextWrapping.Wrap, 32);
         var text = Ui.Column(1, Ui.Text(name, 13.5, weight: FontWeights.SemiBold), description);
         (text.VerticalAlignment, text.Margin) = (VerticalAlignment.Center, new Thickness(13, 0, 8, 0));
-        var card = Ui.Button(Ui.Columns((Ui.Auto, badge), (Ui.Star, text), (Ui.Auto, Ui.Glyph("\uE710", 13, "AccentBrightBrush"))), click, "CardButton", tip);
+        var card = Ui.Button(Ui.Columns((Ui.Auto, badge), (Ui.Star, text), (Ui.Auto, Ui.Glyph("\uE710", 13, "TextFaintBrush"))), click, "CardButton", tip);
         card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         return card;
     }

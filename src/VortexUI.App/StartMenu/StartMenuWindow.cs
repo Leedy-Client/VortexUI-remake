@@ -54,7 +54,9 @@ public sealed class StartMenuWindow : Window
         AppCatalog.Updated += OnCatalog;
     }
 
-    private void OnCatalog() => _host.Ui(() => { _pages.Invalidate(); if (IsOpen && _search.Text.Length == 0) Navigate("home"); });
+    private void OnCatalog() => _host.Ui(() => { _pages.Invalidate(); if (IsOpen && _search.Text.Length == 0) Navigate(CurrentPage); });
+
+    private string CurrentPage => _nav.FirstOrDefault(n => n.Value.IsChecked == true).Key ?? "home";
 
     public void Prepare()
     {
@@ -67,9 +69,12 @@ public sealed class StartMenuWindow : Window
 
     public void Refresh()
     {
+        var page = CurrentPage;
         _pages.Invalidate();
         Build();
-        if (IsOpen) { Position(); Navigate("home"); }
+        if (!IsOpen) return;
+        Position();
+        if (_search.Text.Length > 0) RunSearch(); else Navigate(page);
     }
 
     // ---------------------------------------------------------------- Aufbau
@@ -81,7 +86,7 @@ public sealed class StartMenuWindow : Window
         (_page.Parent as Panel)?.Children.Remove(_page);
         _glass.Tint = Config.Opacity;
 
-        var brand = Ui.Row(10, _host.Settings.Current.Taskbar.Brand is { InStartMenu: true } own ? _host.Brand.Element(own, 34) : Ui.Logo(34), Ui.Column(0, Ui.Text("VortexUI", 17, weight: FontWeights.SemiBold, display: true), Ui.Text("Dein Desktop. Dein Stil.", 10.5, "TextFaintBrush")));
+        var brand = Ui.Row(10, _host.Settings.Current.Taskbar.Brand is { InStartMenu: true } own ? _host.Brand.Element(own, 34) : Ui.Logo(34), Ui.Text("VortexUI", 16, weight: FontWeights.SemiBold, display: true));
         var brandArea = new Border { Child = brand, Background = Brushes.Transparent, Padding = new Thickness(12, 6, 6, 16) };
         brandArea.MouseLeftButtonDown += BeginDrag;
         brandArea.MouseMove += Drag;
@@ -102,13 +107,11 @@ public sealed class StartMenuWindow : Window
         _search.Res(StyleProperty, "PlainTextBox");
         _search.FontSize = 14;
         _search.VerticalAlignment = VerticalAlignment.Center;
-        var hint = Ui.Text("Suche nach Apps, Dateien oder Befehlen …", 14, "TextFaintBrush");
-        hint.IsHitTestVisible = false;
-        hint.Margin = new Thickness(2, 0, 0, 0);
-        _search.TextChanged += (_, _) => hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var field = new Grid { Children = { hint, _search }, Margin = new Thickness(12, 0, 0, 0) };
-        var searchBox = new Border { Height = 46, CornerRadius = new CornerRadius(23), BorderThickness = new Thickness(1), Padding = new Thickness(18, 0, 18, 0), Child = Ui.Columns((Ui.Auto, Ui.Glyph("\uE721", 16, "AccentBrightBrush")), (Ui.Star, field)), Cursor = Cursors.IBeam }
-            .Res(Border.BackgroundProperty, "CardBrush").Res(Border.BorderBrushProperty, "StrokeBrush");
+        var field = Ui.WithHint(_search, "Apps, Dateien oder Befehle suchen");
+        field.Margin = new Thickness(12, 0, 0, 0);
+        field.Children.OfType<TextBlock>().First().With(hint => (hint.FontSize, hint.Margin) = (14, new Thickness(2, 0, 0, 0)));
+        var searchBox = new Border { Height = 46, BorderThickness = new Thickness(1), Padding = new Thickness(14, 0, 14, 0), Child = Ui.Columns((Ui.Auto, Ui.Glyph("\uE721", 16, "TextDimBrush")), (Ui.Star, field)), Cursor = Cursors.IBeam }
+            .Res(Border.BackgroundProperty, "CardBrush").Res(Border.BorderBrushProperty, "StrokeBrush").Res(Border.CornerRadiusProperty, "ItemRadius");
         searchBox.MouseLeftButtonDown += (_, _) => _search.Focus();
 
         var content = new Grid { Margin = new Thickness(18, 0, 0, 0), RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
@@ -123,7 +126,7 @@ public sealed class StartMenuWindow : Window
     private void AddNav(DockPanel rail, string id, string glyph, string name)
     {
         var item = new RadioButton { GroupName = "startnav", Content = Ui.Row(14, Ui.Glyph(glyph, 16, "TextBrush"), new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center }), Focusable = false }.Res(StyleProperty, "NavItem");
-        item.Click += (_, _) => { _search.Clear(); Navigate(id); };
+        item.Click += (_, _) => { _search.Clear(); _searchDelay.Stop(); Navigate(id); }; // Sonst springt die verzögerte Suche zurück auf Start.
         _nav[id] = item;
         rail.Children.Add(item.Dock(Dock.Top));
     }

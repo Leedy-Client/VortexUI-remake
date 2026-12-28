@@ -7,7 +7,7 @@
                                    EXE und Installer bauen, in den Release-Ordner legen und die Release-Liste signieren.
                                    Die Änderungen der Version stehen in src\VortexUI.App\versionen.json, die Nummer in Directory.Build.props.
   .\build.ps1 -UpdateSource <https-Adresse>
-                                   andere Release-Quelle fest einbauen. Ohne Angabe gilt die offizielle Adresse auf GitHub.
+                                   andere Release-Quelle fest einbauen. Ohne Angabe gelten die Releases von VortexUI-remake auf GitHub.
   .\build.ps1 -DiscordClientId <Anwendungs-ID>
                                    Anwendungs-ID für das Discord-Widget fest einbauen. Sie ist öffentlich, ein Client Secret gehört nie hinein.
   .\build.ps1 -SingleFile          alles in einer einzigen Datei: dist\VortexUI.exe
@@ -15,7 +15,7 @@
   .\build.ps1 -FrameworkDependent  kleine EXE, benötigt die .NET 10 Desktop Runtime
   .\build.ps1 -SkipTests           ohne Tests
 #>
-param([switch]$Installer, [switch]$SingleFile, [switch]$FrameworkDependent, [switch]$SkipTests, [string]$Release, [string]$KeyFile, [string]$DiscordClientId, [string]$UpdateSource = 'https://github.com/nomsko111-crypto/VortexUI-Updates/releases/latest/download/')
+param([switch]$Installer, [switch]$SingleFile, [switch]$FrameworkDependent, [switch]$SkipTests, [string]$Release, [string]$KeyFile, [string]$DiscordClientId, [string]$UpdateSource = 'https://github.com/Leedy-Client/VortexUI-remake/releases/latest/download/')
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot

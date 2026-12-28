@@ -7,11 +7,14 @@ namespace VortexUI.App;
 /// <summary>Kontrollzentrum: Startseite plus alle Einstellungsbereiche. Änderungen wirken sofort.</summary>
 public sealed class SettingsWindow : Window
 {
+    /// <summary>Seiten der Navigation. Ohne Id ist es eine Zwischenüberschrift.</summary>
     private static readonly (string Id, string Glyph, string Name)[] Entries =
     [
-        ("home", "\uE80F", "Start"), ("general", "\uE713", "Allgemein"), ("background", "\uE91B", "Hintergrund"), ("desktop", "\uE8A9", "Desktop"), ("taskbar", "\uE90E", "Taskleiste"), ("branding", "\uE771", "Taskbar Icon & Branding"), ("taskmotion", "\uE7C9", "Taskbar Motion Settings"), ("windowmotion", "\uE8A7", "Window Motion Settings"),
-        ("startmenu", "\uE71D", "Startmenü"), ("widgets", "\uECA5", "Widgets"), ("builder", "\uE70F", "Eigene Widgets"), ("services", "\uE774", "Dienste"), ("theme", "\uE790", "Design"), ("glass", "\uEB42", "Liquid Glass"), ("apps", "\uECAA", "App-Designs"), ("animations", "\uE945", "Animationen"),
-        ("hotkeys", "\uE765", "Tastenkombinationen"), ("monitors", "\uE7F4", "Monitore"), ("integration", "\uE770", "Systemintegration"), ("recovery", "\uEA18", "Wiederherstellung"), ("updates", "\uE895", "Updates & Versionen"),
+        ("home", "\uE80F", "Start"), ("general", "\uE713", "Allgemein"),
+        ("", "", "Desktop"), ("desktop", "\uE8A9", "Desktop"), ("background", "\uE91B", "Hintergrund"), ("widgets", "\uECA5", "Widgets"), ("builder", "\uE70F", "Eigene Widgets"),
+        ("", "", "Leiste und Menü"), ("taskbar", "\uE90E", "Taskleiste"), ("branding", "\uE771", "Startsymbol"), ("taskmotion", "\uE7C9", "Hover-Animationen"), ("startmenu", "\uE71D", "Startmenü"),
+        ("", "", "Aussehen"), ("theme", "\uE790", "Design"), ("glass", "\uEB42", "Glas"), ("animations", "\uE945", "Animationen"), ("windowmotion", "\uE8A7", "Fensteranimationen"), ("apps", "\uECAA", "App-Designs"),
+        ("", "", "System"), ("services", "\uE774", "Dienste"), ("hotkeys", "\uE765", "Tastenkombinationen"), ("monitors", "\uE7F4", "Monitore"), ("integration", "\uE770", "Systemintegration"), ("recovery", "\uEA18", "Wiederherstellung"), ("updates", "\uE895", "Updates"),
     ];
 
     private readonly VortexHost _host;
@@ -65,13 +68,14 @@ public sealed class SettingsWindow : Window
 
     private void Build()
     {
-        var brand = Ui.Row(12, Ui.Logo(38), Ui.Column(0, Ui.Text("VortexUI", 19, weight: FontWeights.SemiBold), Ui.Text("Dein Desktop. Dein Stil.", 11, "TextFaintBrush")));
-        brand.Margin = new Thickness(10, 14, 0, 18);
+        var brand = Ui.Row(10, Ui.Logo(26), Ui.Text("VortexUI", 16, weight: FontWeights.SemiBold));
+        brand.Margin = new Thickness(12, 14, 0, 14);
         var rail = new StackPanel { Width = 208, Margin = new Thickness(14, 0, 0, 14) };
         rail.Children.Add(brand);
         foreach (var (id, glyph, name) in Entries)
         {
-            var item = new RadioButton { GroupName = "settingsnav", Height = 40, Content = Ui.Row(14, Ui.Glyph(glyph, 15, "TextBrush"), new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center }) }.Res(StyleProperty, "NavItem");
+            if (id.Length == 0) { rail.Children.Add(Ui.Text(name, 12, "TextFaintBrush").With(t => t.Margin = new Thickness(14, 14, 0, 4))); continue; }
+            var item = new RadioButton { GroupName = "settingsnav", Height = 34, Content = Ui.Row(14, Ui.Glyph(glyph, 15, "TextBrush"), new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center }) }.Res(StyleProperty, "NavItem");
             System.Windows.Automation.AutomationProperties.SetName(item, name);
             item.Checked += (_, _) => { if (_page != id) { _pages.LeaveApp(); Navigate(id); } };
             item.Click += (_, _) => { if (_page == "apps" && id == "apps" && !_pages.ShowsAppList) { _pages.LeaveApp(); Navigate(id); } };

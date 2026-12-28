@@ -285,16 +285,36 @@ public sealed class RestorePoint
     [System.Text.Json.Serialization.JsonIgnore]
     public string Folder { get; private set; } = "";
 
-    public static RestorePoint Create(string version, string reason)
+    /// <param name="source">Datenordner, der gesichert wird. Ohne Angabe der eigene.</param>
+    /// <param name="spare">Sicherung, die beim Aufräumen bleibt, weil sie gleich eingespielt wird.</param>
+    public static RestorePoint Create(string version, string reason, string? source = null, string? spare = null)
     {
+        source ??= VortexPaths.Data;
         var now = DateTime.UtcNow;
         var folder = Path.Combine(VortexPaths.Backups, now.ToString("yyyyMMdd-HHmmss-fff"));
         Directory.CreateDirectory(folder);
-        foreach (var file in Files.Where(f => File.Exists(Path.Combine(VortexPaths.Data, f)))) File.Copy(Path.Combine(VortexPaths.Data, file), Path.Combine(folder, file));
-        foreach (var name in Folders.Where(f => Directory.Exists(Path.Combine(VortexPaths.Data, f)))) CopyFolder(Path.Combine(VortexPaths.Data, name), Path.Combine(folder, name));
+        foreach (var file in Files.Where(f => File.Exists(Path.Combine(source, f)))) File.Copy(Path.Combine(source, file), Path.Combine(folder, file));
+        foreach (var name in Folders.Where(f => Directory.Exists(Path.Combine(source, f)))) CopyFolder(Path.Combine(source, name), Path.Combine(folder, name));
         var point = new RestorePoint { CreatedUtc = now, Version = version, Reason = reason, Folder = folder };
         JsonStore.Save(Path.Combine(folder, "info.json"), point); // Zuletzt: Ohne diese Datei gilt eine Sicherung als unvollständig.
-        foreach (var old in List().Skip(Keep)) try { Directory.Delete(old.Folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        foreach (var old in List().Skip(Keep).Where(p => p.Folder != spare)) try { Directory.Delete(old.Folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return point;
+    }
+
+    /// <summary>
+    /// Übernimmt den Datenordner eines anderen VortexUI als Sicherung, die danach eingespielt wird. Der fremde Ordner bleibt unverändert.
+    /// Liedtexte und der Discord-Zugang gehören nicht zu Sicherungen und werden sofort ergänzt, ohne Eigenes zu überschreiben.
+    /// </summary>
+    public static RestorePoint Import(string source)
+    {
+        source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
+        if (source.Equals(Path.TrimEndingDirectorySeparator(VortexPaths.Data), StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Diese Version benutzt den gewählten Ordner bereits. Es gibt nichts zu importieren.");
+        if (!File.Exists(Path.Combine(source, "settings.json"))) throw new InvalidDataException("In diesem Ordner liegen keine Daten von VortexUI. Gesucht ist der Ordner mit der Datei settings.json.");
+        try { System.Text.Json.JsonSerializer.Deserialize<VortexSettings>(File.ReadAllText(Path.Combine(source, "settings.json")), JsonStore.Options); }
+        catch (System.Text.Json.JsonException) { throw new InvalidDataException("Die Einstellungen in diesem Ordner sind beschädigt."); }
+        var point = Create("unbekannt", "Import aus " + source, source);
+        if (Directory.Exists(Path.Combine(source, "lyrics"))) CopyFolder(Path.Combine(source, "lyrics"), VortexPaths.Lyrics, overwrite: false);
+        if (File.Exists(Path.Combine(source, "discord.dat")) && !File.Exists(VortexPaths.Discord)) File.Copy(Path.Combine(source, "discord.dat"), VortexPaths.Discord);
         return point;
     }
 
@@ -332,10 +352,10 @@ public sealed class RestorePoint
         return true;
     }
 
-    private static void CopyFolder(string from, string to)
+    private static void CopyFolder(string from, string to, bool overwrite = true)
     {
         Directory.CreateDirectory(to);
-        foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
-        foreach (var folder in Directory.GetDirectories(from)) CopyFolder(folder, Path.Combine(to, Path.GetFileName(folder)));
+        foreach (var file in Directory.GetFiles(from).Where(f => overwrite || !File.Exists(Path.Combine(to, Path.GetFileName(f))))) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite);
+        foreach (var folder in Directory.GetDirectories(from)) CopyFolder(folder, Path.Combine(to, Path.GetFileName(folder)), overwrite);
     }
 }

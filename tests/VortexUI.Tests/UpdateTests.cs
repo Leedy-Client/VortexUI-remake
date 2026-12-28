@@ -233,7 +233,27 @@ internal static class UpdateTests
             True(!RestorePoint.Restore(folder) && !RestorePoint.Restore(VortexPaths.Data), "fremder Ordner angenommen");
             for (var i = 0; i < 9; i++) { RestorePoint.Create("0.4." + i, "x"); Thread.Sleep(5); }
             Is(RestorePoint.Keep, RestorePoint.List().Count); Is("0.4.8", RestorePoint.List()[0].Version);
+            var oldest = RestorePoint.List()[^1].Folder;
+            RestorePoint.Create("0.5.0", "Vor dem Wiederherstellen", spare: oldest);
+            True(RestorePoint.Restore(oldest), "älteste Sicherung beim Aufräumen gelöscht");
             File.Delete(VortexPaths.Settings); File.Delete(VortexPaths.Settings + ".bak"); Directory.Delete(w, true);
+        });
+        test("Import übernimmt alles aus einem fremden Datenordner und überschreibt keine eigenen Liedtexte", () =>
+        {
+            var other = Directory.CreateDirectory(Path.Combine(folder, "original")).FullName;
+            foreach (var sub in new[] { "widgets/images", "icons/leiste", "lyrics" }) Directory.CreateDirectory(Path.Combine(other, sub));
+            foreach (var (name, text) in new[] { ("settings.json", "{ \"SchemaVersion\": 4 }"), ("layouts.json", "L"), ("timers.json", "T"), ("widgets/w.json", "W"), ("widgets/images/b.png", "B"), ("icons/leiste/i.svg", "I"), ("lyrics/a.lrc", "fremd"), ("lyrics/b.lrc", "neu"), ("discord.dat", "D") })
+                File.WriteAllText(Path.Combine(other, name), text);
+            Directory.CreateDirectory(VortexPaths.Lyrics); File.WriteAllText(Path.Combine(VortexPaths.Lyrics, "a.lrc"), "eigen");
+            True(RestorePoint.Restore(RestorePoint.Import(other).Folder), "nicht eingespielt");
+            foreach (var (name, text) in new[] { ("settings.json", "{ \"SchemaVersion\": 4 }"), ("layouts.json", "L"), ("timers.json", "T"), ("widgets/w.json", "W"), ("widgets/images/b.png", "B"), ("icons/leiste/i.svg", "I"), ("lyrics/a.lrc", "eigen"), ("lyrics/b.lrc", "neu"), ("discord.dat", "D") })
+                Is(text, File.ReadAllText(Path.Combine(VortexPaths.Data, name)), name);
+            foreach (var bad in new[] { VortexPaths.Data, VortexPaths.Data + Path.DirectorySeparatorChar, Path.Combine(other, "lyrics") })
+                try { RestorePoint.Import(bad); throw new Exception("angenommen: " + bad); } catch (InvalidDataException) { }
+            File.WriteAllText(Path.Combine(other, "settings.json"), "kaputt");
+            try { RestorePoint.Import(other); throw new Exception("kaputte Einstellungen angenommen"); } catch (InvalidDataException) { }
+            foreach (var file in new[] { VortexPaths.Settings, VortexPaths.Layouts, VortexPaths.Timers, VortexPaths.Discord }) File.Delete(file);
+            foreach (var dir in new[] { VortexPaths.CustomWidgets, VortexPaths.Icons, VortexPaths.Lyrics }) Directory.Delete(dir, true);
         });
     }
 

@@ -210,7 +210,7 @@ public sealed class TaskbarWindow : Window
         UpdateClock();
         UpdateStatus();
         _autoHide.IsEnabled = c.AutoHide;
-        if (!c.AutoHide) Reveal();
+        if (!c.AutoHide || _hidden && c.Edge != _hiddenEdge) Reveal();
         if (IsLoaded) ApplyPosition();
     }
 
@@ -623,6 +623,8 @@ public sealed class TaskbarWindow : Window
 
     // ---------------------------------------------------------------- Automatisch ausblenden, Vollbild
 
+    private DockEdge _hiddenEdge;
+
     private void CheckAutoHide()
     {
         if (!Native.GetCursorPos(out var p) || Config.Edge == DockEdge.Free) return;
@@ -637,7 +639,7 @@ public sealed class TaskbarWindow : Window
         var now = Environment.TickCount64;
         if (_outsideSince == 0) _outsideSince = now;
         if (now - _outsideSince < 650) return;
-        _hidden = true;
+        (_hidden, _hiddenEdge) = (true, Config.Edge);
         var (property, distance) = Offset();
         Anim.To(_slide, property, distance, 260);
         _host.Motion.PublishSoon();
