@@ -83,12 +83,12 @@ public sealed class SystemInfoWidget : Widget
         try
         {
             // Schlafende Festplatten können sekundenlang blockieren, daher nicht im UI-Thread.
-            var drives = await Task.Run(() => DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true })
-                .Select(d => (d.Name, Free: (double)d.AvailableFreeSpace, Total: (double)d.TotalSize)).ToList());
+            var drives = await Task.Run(() => Volumes.All().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true })
+                .Select(d => (Name: d.Name[0] == '/' ? Volumes.Label(d) : $"Laufwerk {d.Name.TrimEnd('\\')}", Free: (double)d.AvailableFreeSpace, Total: (double)d.TotalSize)).ToList());
             _drives.Children.Clear();
             foreach (var (name, free, total) in drives)
             {
-                var row = Ui.Columns((new GridLength(82), Ui.Text($"Laufwerk {name.TrimEnd('\\')}", 12.5, "TextFaintBrush")),
+                var row = Ui.Columns((new GridLength(82), Ui.Text(name, 12.5, "TextFaintBrush")),
                     (Ui.Star, new ProgressLine { Value = 1 - free / total, Margin = new Thickness(6, 0, 10, 0) }), (Ui.Auto, Ui.Text($"{Size(free)} frei", 12.5)));
                 row.Margin = new Thickness(0, 3, 0, 3);
                 _drives.Children.Add(row);

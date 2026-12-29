@@ -399,9 +399,13 @@ try
         EventHandler count = (_, _) => frames++;
         System.Windows.Media.CompositionTarget.Rendering += count;
         window.Close();
-        Wait(300);
+        Until(() => frames > 10, "Nach dem Schließen kommen keine Bilder mehr");
         System.Windows.Media.CompositionTarget.Rendering -= count;
-        True(frames > 5, $"nur {frames} Bilder");
+    });
+    Test("Interne Bereiche von macOS sind keine Laufwerke", () =>
+    {
+        foreach (var known in new[] { "/", "/Volumes/USB-Stick", @"C:\" }) True(Volumes.IsShown(known), known);
+        foreach (var hidden in new[] { "/System/Volumes/VM", "/System/Volumes/Data", "/dev", "/Volumes/com.apple.TimeMachine.localsnapshots", "/private/var/vm" }) True(!Volumes.IsShown(hidden), hidden);
     });
     Test("Timer läuft ab und meldet sich", () =>
     {

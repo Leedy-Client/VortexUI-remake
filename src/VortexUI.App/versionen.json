@@ -5,7 +5,8 @@
     "Title": "Kleine Bildschirme und Symbole im Dock auf dem Mac",
     "Changes": [
       { "Kind": "Fixed", "Text": "Auf kleinen Bildschirmen wie 1280 × 800 liegen die mitgelieferten Widgets nicht mehr übereinander." },
-      { "Kind": "Fixed", "Text": "Mac: Symbole verschwinden nicht mehr aus dem Dock, und Safari hat keinen Verknüpfungspfeil mehr." }
+      { "Kind": "Fixed", "Text": "Mac: Symbole verschwinden nicht mehr aus dem Dock, und Safari hat keinen Verknüpfungspfeil mehr." },
+      { "Kind": "Fixed", "Text": "Mac: Das Widget „Laufwerke“ zeigt keine internen Bereiche von macOS mehr an." }
     ]
   },
   {

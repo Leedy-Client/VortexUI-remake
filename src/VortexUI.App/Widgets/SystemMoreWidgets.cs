@@ -113,11 +113,11 @@ public sealed class DrivesWidget : Widget
     private static List<Drive> Read(bool external)
     {
         var found = new List<Drive>();
-        foreach (var d in DriveInfo.GetDrives())
+        foreach (var d in Volumes.All())
             try
             {
                 if (d.IsReady && (d.DriveType == DriveType.Fixed || external && d.DriveType is DriveType.Removable or DriveType.Network) && d.TotalSize > 0)
-                    found.Add(new(d.Name, d.VolumeLabel, d.DriveType, d.AvailableFreeSpace, d.TotalSize));
+                    found.Add(new(d.Name, Volumes.Label(d), d.DriveType, d.AvailableFreeSpace, d.TotalSize));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Laufwerk {d.Name}: {ex.Message}"); }
         return found;
@@ -127,7 +127,7 @@ public sealed class DrivesWidget : Widget
     {
         var used = 1 - d.Free / d.Total;
         var letter = d.Root.TrimEnd('\\');
-        var name = Ui.Text(d.Label.Length > 0 ? $"{d.Label} ({letter})" : $"Laufwerk {letter}", 13, weight: FontWeights.SemiBold);
+        var name = Ui.Text(d.Root[0] == '/' ? d.Label : d.Label.Length > 0 ? $"{d.Label} ({letter})" : $"Laufwerk {letter}", 13, weight: FontWeights.SemiBold);
         var free = Ui.Text(d.Free / d.Total < 0.1 ? $"Nur noch {Size(d.Free)}" : $"{Size(d.Free)} frei", 12, d.Free / d.Total < 0.1 ? "DangerBrush" : "TextDimBrush");
         var bar = new ProgressLine { Value = used, Margin = new Thickness(0, 6, 0, 0), Height = 6 };
         var text = Ui.Column(0, Ui.Columns((Ui.Star, name), (Ui.Auto, free)), bar);
@@ -139,6 +139,19 @@ public sealed class DrivesWidget : Widget
     }
 
     public override void BuildConfig(Form form) => FlagRow(form, "USB- und Netzlaufwerke", null, "external", true, Update);
+}
+
+/// <summary>Laufwerke, die man selbst kennt. macOS bindet daneben interne Bereiche ein, etwa für Ruhezustand und Updates, alle auf demselben Speicher.</summary>
+public static class Volumes
+{
+    public static IEnumerable<DriveInfo> All() => DriveInfo.GetDrives().Where(d => IsShown(d.Name));
+
+    public static bool IsShown(string root) => root[0] != '/' || root == "/"
+        || root.StartsWith("/Volumes/", StringComparison.Ordinal) && !root.StartsWith("/Volumes/.", StringComparison.Ordinal) && !root.StartsWith("/Volumes/com.apple.", StringComparison.Ordinal);
+
+    /// <summary>Unter macOS heißt ein Laufwerk wie sein Ordner. Das Startvolume steht dort als Verknüpfung auf „/“.</summary>
+    public static string Label(DriveInfo d) => d.Name[0] != '/' ? d.VolumeLabel : d.Name != "/" ? Path.GetFileName(d.Name)
+        : Path.GetFileName(Directory.EnumerateFileSystemEntries("/Volumes").FirstOrDefault(v => new FileInfo(v).LinkTarget == "/")) ?? "Macintosh HD";
 }
 
 /// <summary>Programme mit der höchsten Last. Mehrere Prozesse eines Programms zählen zusammen.</summary>
