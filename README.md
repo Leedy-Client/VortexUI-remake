@@ -16,7 +16,7 @@ Veränderte Fassung von [VortexUI](https://github.com/nomsko111-crypto/VortexUI)
 
 Im [neuesten Release](https://github.com/Leedy-Client/VortexUI-remake/releases/latest) liegen `VortexUI-<Version>.exe` (ohne Installation) und `VortexUI-<Version>.msi` (Installer). Beide haben kein Windows-Zertifikat, SmartScreen kann deshalb beim ersten Start warnen.
 
-Version 0.9.1 mit Dock, oberer Leiste, neuen Widgets und der Mac-Fassung ist zurzeit eine [Vorabversion](https://github.com/Leedy-Client/VortexUI-remake/releases/tag/v0.9.1). Installierte Versionen bieten sie nicht als Update an.
+Version 0.9.2 mit Dock, oberer Leiste, neuen Widgets und der Mac-Fassung ist zurzeit eine [Vorabversion](https://github.com/Leedy-Client/VortexUI-remake/releases/tag/v0.9.2). Installierte Versionen bieten sie nicht als Update an.
 
 VortexUI-remake benutzt denselben Datenordner wie das Original (`%APPDATA%\VortexUI`) und läuft nicht gleichzeitig mit ihm. Der Installer ersetzt ein installiertes Original.
 
