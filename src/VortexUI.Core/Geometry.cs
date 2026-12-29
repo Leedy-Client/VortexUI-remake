@@ -18,6 +18,9 @@ public readonly record struct Box(double X, double Y, double Width, double Heigh
 
     public bool Intersects(Box other) =>
         X < other.Right && Right > other.X && Y < other.Bottom && Bottom > other.Y;
+
+    /// <summary>Was unter einem Streifen am oberen Rand übrig bleibt.</summary>
+    public Box Below(double height) => this with { Y = Y + height, Height = Math.Max(0, Height - height) };
 }
 
 /// <summary>Rechnet Widget-Positionen auf andere Auflösungen um und richtet beim Ziehen aus.</summary>
@@ -160,6 +163,16 @@ public static class LayoutMath
 
 public static class Placement
 {
+    public const double TopBarHeight = 32;
+
+    /// <summary>Die obere Leiste übernimmt Aussehen und Status von der Taskleiste, liegt aber immer bündig am oberen Rand.</summary>
+    public static TaskbarSettings TopBar(TaskbarSettings bar) => new()
+    {
+        Edge = DockEdge.Top, Size = TopBarHeight, Margin = 0, Style = bar.Style, Opacity = bar.Opacity, Brand = bar.Brand,
+        ShowTray = bar.ShowTray, ShowNetwork = bar.ShowNetwork, ShowVolume = bar.ShowVolume, ShowBattery = bar.ShowBattery,
+        ShowNotifications = bar.ShowNotifications, ShowClock = bar.ShowClock, ShowSeconds = bar.ShowSeconds,
+    };
+
     public static bool IsVertical(TaskbarSettings bar) =>
         bar.Edge is DockEdge.Left or DockEdge.Right || bar.Edge == DockEdge.Free && bar.FreeVertical;
 
@@ -169,7 +182,8 @@ public static class Placement
         var vertical = IsVertical(bar);
         var margin = bar.Edge == DockEdge.Free ? 0 : bar.Margin;
         var available = (vertical ? monitor.Height : monitor.Width) - 2 * margin;
-        var length = bar.FitToContent || bar.Edge == DockEdge.Free ? Math.Clamp(contentLength, Math.Min(200, available), available) : available;
+        var dock = bar.Kind == BarKind.Dock;
+        var length = dock || bar.FitToContent || bar.Edge == DockEdge.Free ? Math.Clamp(contentLength, Math.Min(dock ? bar.Size : 200, available), available) : available;
         var along = (vertical ? monitor.Y : monitor.X) + margin + (available - length) / 2;
 
         return bar.Edge switch

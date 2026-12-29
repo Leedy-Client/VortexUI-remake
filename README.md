@@ -1,10 +1,13 @@
 # VortexUI-remake
 
-Veränderte Fassung von [VortexUI](https://github.com/nomsko111-crypto/VortexUI) von nomsko111-crypto, einer Desktop-Umgebung für Windows 11 mit eigenem Desktop, eigener Taskleiste und eigenem Startmenü. Grundlage ist VortexUI 0.7.0, geändert ab dem 28.12.2026.
+Veränderte Fassung von [VortexUI](https://github.com/nomsko111-crypto/VortexUI) von nomsko111-crypto, einer Desktop-Umgebung für Windows 11 mit eigenem Desktop, eigener Taskleiste und eigenem Startmenü. Diese Fassung läuft auch auf dem Mac ab macOS 11 (Big Sur). Grundlage ist VortexUI 0.7.0, geändert ab dem 28.12.2026.
 
 ## Änderungen gegenüber dem Original
 
 - Neue Oberfläche: neutrale Grautöne, einfarbige Akzentflächen, Einstellungen in Gruppen und durchgehend deutsch
+- Dock mit Wellen- und Hüpfeffekt und eine obere Leiste, einzuschalten unter „Einstellungen → Taskleiste“
+- Fassung für den Mac mit Desktop, Widgets, Startmenü, Dock und Widget-Builder
+- Weltuhr, „Tage bis …“, Verlauf der Zwischenablage, Themes nach Tageszeit und aktive Ecken (nur Windows)
 - Import der Daten einer Originalversion unter „Einstellungen → Updates“
 - Fehlerbehebungen, aufgelistet in [versionen.json](src/VortexUI.App/versionen.json)
 - Updates aus den Releases dieses Repositorys, signiert mit einem eigenen Schlüssel
@@ -13,15 +16,32 @@ Veränderte Fassung von [VortexUI](https://github.com/nomsko111-crypto/VortexUI)
 
 Im [neuesten Release](https://github.com/Leedy-Client/VortexUI-remake/releases/latest) liegen `VortexUI-<Version>.exe` (ohne Installation) und `VortexUI-<Version>.msi` (Installer). Beide haben kein Windows-Zertifikat, SmartScreen kann deshalb beim ersten Start warnen.
 
+Version 0.9.0 mit Dock, oberer Leiste, neuen Widgets und der Mac-Fassung ist zurzeit eine [Vorabversion](https://github.com/Leedy-Client/VortexUI-remake/releases/tag/v0.9.0). Installierte Versionen bieten sie nicht als Update an.
+
 VortexUI-remake benutzt denselben Datenordner wie das Original (`%APPDATA%\VortexUI`) und läuft nicht gleichzeitig mit ihm. Der Installer ersetzt ein installiertes Original.
+
+### Mac
+
+`VortexUI-<Version>-Mac-Intel.zip` ist für Macs mit Intel-Prozessor, `VortexUI-<Version>-Mac-Apple-Chip.zip` für Macs mit M1 oder neuer.
+
+1. ZIP öffnen und VortexUI in den Ordner „Programme“ ziehen.
+2. Beim ersten Mal mit Rechtsklick auf VortexUI und „Öffnen“ starten. Das Programm ist nicht von Apple beglaubigt, ein Doppelklick wird deshalb abgelehnt. Ab macOS 15 steht die Freigabe unter „Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen“.
+3. „VortexUI aktivieren“ legt den Desktop über den Schreibtisch und blendet das Dock von macOS aus. Beim Beenden ist alles wie vorher.
+
+macOS fragt einmal nach, wenn VortexUI Spotify oder Apple Music steuern oder Ordner wie „Schreibtisch“ und „Downloads“ lesen will. Video- und Webhintergründe, App-Designs, Fensteranimationen und die Lautstärke einzelner Programme gibt es nur unter Windows.
+
+Zum Entfernen „Beim Anmelden starten“ ausschalten, VortexUI beenden und in den Papierkorb legen. Einstellungen und Protokolle liegen in `~/Library/Application Support/VortexUI`.
 
 ## Bauen
 
-Mit dem .NET SDK 10:
+Mit dem .NET SDK 10. Die Mac-Pakete entstehen auch unter Windows:
 
 ```powershell
 .\build.ps1 -SingleFile
+.\build.ps1 -Mac x64,arm64
 ```
+
+`build.ps1` führt vorher die Tests aus. `tests/VortexUI.Mac.Tests` bedient die Mac-Oberfläche ohne sichtbare Fenster und läuft auf jedem System. Was nur macOS selbst beantworten kann, prüft der Ablauf [mac.yml](.github/workflows/mac.yml) auf den Macs von GitHub.
 
 ## Neue Version veröffentlichen
 
@@ -34,6 +54,15 @@ Mit dem .NET SDK 10:
 
 3. Den Quellcode committen und pushen, dann auf GitHub einen Release `v<Version>` mit allen Dateien anlegen, die `build.ps1` am Ende nennt.
 
-## Lizenz
+## Rechtliches
 
-GPLv3 wie das Original, siehe [LICENSE](LICENSE).
+VortexUI: Copyright © 2026 nomsko111-crypto. Änderungen seit dem 28.12.2026: Copyright © 2026 Leedy-Client.
+
+VortexUI-remake steht wie das Original unter der [GNU General Public License, Version 3](LICENSE). Du darfst es unter den Bedingungen dieser Lizenz weitergeben und verändern. Es gibt keine Gewährleistung, soweit das Gesetz das zulässt (Abschnitte 15 bis 17 der Lizenz).
+
+Die fertige EXE enthält .NET, WPF und WebView2 von Microsoft. Deren Lizenzen stehen in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Die Mac-Fassung enthält .NET, Avalonia, Skia, HarfBuzz, die Schrift Inter und Symbole aus den Fluent UI System Icons, die Lizenzen dazu stehen in [THIRD-PARTY-NOTICES-MAC.txt](THIRD-PARTY-NOTICES-MAC.txt).
+
+- Wetterdaten: [Open-Meteo.com](https://open-meteo.com/), Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de). Der kostenlose Zugang gilt nur für nicht kommerzielle Nutzung.
+- YouTube-Videos als Hintergrund laufen über die YouTube API Services. Wer sie benutzt, stimmt den [Nutzungsbedingungen von YouTube](https://www.youtube.com/t/terms) zu. Es gilt die [Datenschutzerklärung von Google](https://policies.google.com/privacy).
+- Website-Widgets und Internetvideos laufen in Microsoft WebView2 mit eingeschaltetem Microsoft Defender SmartScreen. Dieser Schutz überträgt Daten an Microsoft, siehe [Datenschutzerklärung von Microsoft](https://aka.ms/privacy).
+- Windows, macOS, Discord, Steam, Spotify, YouTube und andere genannte Namen und Logos sind Marken ihrer Inhaber. VortexUI-remake gehört zu keinem dieser Unternehmen und wird von keinem unterstützt.

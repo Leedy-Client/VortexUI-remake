@@ -1,5 +1,22 @@
 [
   {
+    "Version": "0.9.0",
+    "Date": "2026-12-29",
+    "Kind": "Feature",
+    "Title": "Dock, obere Leiste, neue Widgets und VortexUI für den Mac",
+    "Changes": [
+      { "Kind": "New", "Text": "VortexUI läuft jetzt auch auf dem Mac, ab macOS 11 (Big Sur) mit Intel oder Apple-Chip. Desktop, Widgets, Startmenü, Dock und Widget-Builder sind dabei. Videohintergründe, App-Designs und Fensteranimationen gibt es nur unter Windows." },
+      { "Kind": "New", "Text": "Neues Dock: Symbole wachsen unter der Maus in einer Welle, hüpfen beim Start und zeigen ihren Namen. Einschalten kannst du es in den Einstellungen unter „Taskleiste“." },
+      { "Kind": "New", "Text": "Obere Leiste mit VortexUI-Menü, Fenstermenü, Menü des vorderen Programms, Uhr und Kalender." },
+      { "Kind": "New", "Text": "Drei neue Widgets: Weltuhr für bis zu sechs Orte, „Tage bis …“ für Urlaub, Geburtstage und Feiertage, und die Zwischenablage mit den letzten 20 kopierten Texten." },
+      { "Kind": "New", "Text": "Themes können nach der Uhrzeit wechseln, zum Beispiel morgens „Sakura-Dämmerung“ und abends „Mondnacht“. Den Schalter findest du unter „Design“." },
+      { "Kind": "New", "Text": "Aktive Ecken unter Windows: Maus in eine Bildschirmecke halten und Startmenü, Task-Ansicht, Desktop oder Sperre auslösen. Einstellen kannst du sie unter „Monitore“." },
+      { "Kind": "New", "Text": "Neue Seite „Rechtliches“ mit Urhebern, Lizenzen und den Bedingungen der Onlinedienste." },
+      { "Kind": "Improved", "Text": "Widget-Builder: Umschalt+Strg+Z wiederholt, und die Rücktaste löscht die Auswahl." },
+      { "Kind": "Fixed", "Text": "To-Do: Ein Häkchen direkt nach dem Anlegen einer Aufgabe wird jetzt gesetzt. Bisher ging der erste Klick verloren." }
+    ]
+  },
+  {
     "Version": "0.8.0",
     "Date": "2026-12-28",
     "Kind": "Feature",

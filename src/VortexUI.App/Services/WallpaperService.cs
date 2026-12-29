@@ -192,7 +192,8 @@ public static class ImageAdjuster
 public sealed class WallpaperService
 {
     public static readonly string[] Extensions = [".jpg", ".jpeg", ".png", ".bmp", ".webp", ".gif", ".tif", ".tiff", ".jfif"];
-    public static readonly string[] VideoExtensions = [".mp4", ".m4v", ".mov", ".wmv", ".mkv", ".webm", ".avi"];
+    /// <summary>Leer in der Mac-Fassung, sie spielt noch keine Videos ab.</summary>
+    public static readonly string[] VideoExtensions = Os.IsMac ? [] : [".mp4", ".m4v", ".mov", ".wmv", ".mkv", ".webm", ".avi"];
 
     private readonly VortexHost _host;
     private readonly DispatcherTimer _slideshow;

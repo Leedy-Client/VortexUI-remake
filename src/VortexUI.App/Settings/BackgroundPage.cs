@@ -23,7 +23,7 @@ public sealed class WallpaperPreview : Border
         ClipToBounds = true;
         this.Res(CornerRadiusProperty, "ItemRadius");
         _dim.Res(CornerRadiusProperty, "ItemRadius");
-        ToolTip = "Ziehen verschiebt den Ausschnitt";
+        this.ToolTip = "Ziehen verschiebt den Ausschnitt";
         var text = Ui.Column(2, Ui.Text("21:45", 25, weight: FontWeights.SemiBold), Ui.Text("So wirkt Glas auf diesem Bild", 11.5, "TextDimBrush"));
         text.VerticalAlignment = VerticalAlignment.Center;
         text.Margin = new Thickness(18, 0, 14, 0);
@@ -40,7 +40,7 @@ public sealed class WallpaperPreview : Border
     {
         if (await _host.Wallpaper.GetAsync(_monitor) is not { } frame) return;
         _frame = frame;
-        Background = new ImageBrush(frame.Image) { Stretch = Stretch.UniformToFill };
+        Background = Paint.Picture(frame.Image);
         Place();
     }
 
@@ -94,11 +94,11 @@ public sealed partial class SettingsPages
     private UIElement Background()
     {
         const SettingsSection section = SettingsSection.Desktop;
-        var form = new Form().Title("Hintergrund", "Bilder, Videos und ihre Darstellung. Änderungen erscheinen sofort auf dem Desktop.");
+        var form = new Form().Title("Hintergrund", Os.Pick("Bilder, Videos", "Bilder") + " und ihre Darstellung. Änderungen erscheinen sofort auf dem Desktop.");
         form.Group("Vorschau").Custom(new WallpaperPreview(host), 10);
 
         form.Group("Quelle");
-        form.Segments("Art", null, [(WallpaperMode.Theme, "Theme"), (WallpaperMode.Single, "Bild"), (WallpaperMode.Video, "Video"), (WallpaperMode.Slideshow, "Diashow")], () => S.Desktop.Mode, v =>
+        form.Segments("Art", null, [(WallpaperMode.Theme, "Theme"), (WallpaperMode.Single, "Bild"), .. Os.IsMac ? [] : new[] { (WallpaperMode.Video, "Video") }, (WallpaperMode.Slideshow, "Diashow")], () => S.Desktop.Mode, v =>
         {
             if (v == WallpaperMode.Single && !File.Exists(S.Desktop.WallpaperPath) && !PickSingle()) { window.Reload(); return; }
             host.Settings.Update(section, s => s.Desktop.Mode = v);
@@ -116,13 +116,13 @@ public sealed partial class SettingsPages
                 {
                     if (PickVideo() is { } file) { host.Settings.Update(section, s => s.Desktop.VideoSource = file); window.Reload(); }
                 });
-                AddressRow(form, "Internetadresse", "YouTube-Video oder direkter Link auf eine Videodatei", () => isUrl ? S.Desktop.VideoSource! : "", v => host.Settings.Update(section, s => s.Desktop.VideoSource = v));
+                AddressRow(form, "Internetadresse", "YouTube-Video oder direkter Link auf eine Videodatei. Für YouTube gelten dessen Nutzungsbedingungen, siehe „Rechtliches“.", () => isUrl ? S.Desktop.VideoSource! : "", v => host.Settings.Update(section, s => s.Desktop.VideoSource = v));
                 if (isUrl) form.Info(WebAddress.ForWallpaper(S.Desktop.VideoSource, out _)?.Kind == WebKind.YouTube
                     ? "YouTube läuft im offiziellen eingebetteten Player. Dessen Regeln verbieten, ihn zu verdecken oder zu verändern: Bedienelemente und Werbung bleiben sichtbar, Bildkorrekturen wirken nicht. YouTube sieht dabei deine IP-Adresse."
                     : "Das Video wird direkt vom angegebenen Server abgespielt und nicht gespeichert.");
                 break;
             default:
-                form.Button("Einzelne Dateien", $"{S.Desktop.Slideshow.Count} ausgewählt, Bilder und Videos", "Hinzufügen …", () =>
+                form.Button("Einzelne Dateien", $"{S.Desktop.Slideshow.Count} ausgewählt, " + Os.Pick("Bilder und Videos", "Bilder"), "Hinzufügen …", () =>
                 {
                     var dialog = new OpenFileDialog { Multiselect = true, Title = "Dateien für die Diashow", Filter = $"Bilder und Videos|{Pattern([.. WallpaperService.Extensions, .. WallpaperService.VideoExtensions])}" };
                     if (dialog.ShowDialog(window) != true) return;
@@ -144,7 +144,7 @@ public sealed partial class SettingsPages
         }
 
         PerMonitor(form);
-        if (S.Desktop.Mode == WallpaperMode.Video || S.Desktop.Mode == WallpaperMode.Slideshow || S.Desktop.PerMonitor.Count > 0) VideoOptions(form);
+        if (!Os.IsMac && (S.Desktop.Mode is WallpaperMode.Video or WallpaperMode.Slideshow || S.Desktop.PerMonitor.Count > 0)) VideoOptions(form);
 
         form.Group("Darstellung");
         form.Segments("Anpassung", null, [(WallpaperFit.Fill, "Ausfüllen"), (WallpaperFit.Fit, "Ganz zeigen"), (WallpaperFit.Stretch, "Strecken"), (WallpaperFit.Center, "Originalgröße")], () => S.Desktop.Fit, Set<WallpaperFit>(section, (s, v) => s.Desktop.Fit = v));
@@ -215,8 +215,8 @@ public sealed partial class SettingsPages
             set(address.Uri.AbsoluteUri);
             window.Reload();
         }
-        box.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) Commit(); };
-        var line = Ui.Columns((Ui.Star, Ui.Column(2, Ui.Text(label, 13.5), Ui.Text(hint, 12, "TextFaintBrush"))), (Ui.Auto, Ui.Row(8, box, Ui.Button("Prüfen und verwenden", Commit))));
+        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
+        var line = Ui.Columns((Ui.Star, Ui.Column(2, Ui.Text(label, 13.5), Ui.Text(hint, 12, "TextFaintBrush").With(t => (t.TextWrapping, t.Margin) = (TextWrapping.Wrap, new Thickness(0, 0, 14, 0))))), (Ui.Auto, Ui.Row(8, box, Ui.Button("Prüfen und verwenden", Commit)).With(r => r.VerticalAlignment = VerticalAlignment.Center)));
         form.Custom(Ui.Column(6, line, problem), 14);
     }
 
@@ -243,7 +243,9 @@ public sealed partial class SettingsPages
                 if (VxDialog.Prompt("Video aus dem Internet", "YouTube-Video oder direkter Link auf eine Videodatei:", WebAddress.LooksLikeUrl(own) ? own! : "https://") is not { } text) return;
                 if (WebAddress.ForWallpaper(text, out var why) is { } address) Assign(address.Uri.AbsoluteUri); else VxDialog.Info("Diese Adresse geht nicht", why);
             });
-            var row = own is null ? Ui.Row(8, pick, link) : Ui.Row(8, pick, link, Ui.Button("Zurücksetzen", () => Assign(null)));
+            var row = Ui.Row(8, pick);
+            if (!Os.IsMac) row.Children.Add(link);
+            if (own is not null) row.Children.Add(Ui.Button("Zurücksetzen", () => Assign(null)));
             form.Row($"{m.DeviceName.Replace(@"\\.\DISPLAY", "Monitor ")} · {m.FriendlyName}", own is null ? "Wie oben gewählt" : WebAddress.LooksLikeUrl(own) ? own : Path.GetFileName(own), row);
         }
     }

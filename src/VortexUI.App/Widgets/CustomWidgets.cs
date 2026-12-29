@@ -150,7 +150,7 @@ public sealed class CustomWidgetView : Grid
         Canvas.SetLeft(item, e.X);
         Canvas.SetTop(item, e.Y);
         (item.Width, item.Height, item.Opacity) = (e.Width, e.Height, e.Opacity);
-        item.RenderTransformOrigin = new Point(0.5, 0.5);
+        item.RenderTransformOrigin = Paint.Origin(0.5, 0.5);
         item.RenderTransform = e.Rotation == 0 ? Transform.Identity : new RotateTransform(e.Rotation);
     }
 
@@ -165,7 +165,7 @@ public sealed class CustomWidgetView : Grid
         {
             BackgroundKind.Color => ThemeService.Solid(c1),
             BackgroundKind.Gradient => Gradient(c1, c2, w.Angle),
-            BackgroundKind.Image => image is null ? ThemeService.Solid(c1) : new ImageBrush(image) { Stretch = Stretch.UniformToFill },
+            BackgroundKind.Image => image is null ? ThemeService.Solid(c1) : Paint.Picture(image),
             _ => null,
         };
         // Auf eigenem Untergrund richtet sich die Textfarbe nach diesem, nicht nach dem Desktop-Hintergrund.
@@ -181,7 +181,7 @@ public sealed class CustomWidgetView : Grid
     {
         var rad = angle * Math.PI / 180;
         double x = Math.Cos(rad) / 2, y = Math.Sin(rad) / 2;
-        return new LinearGradientBrush(a, b, new Point(0.5 - x, 0.5 - y), new Point(0.5 + x, 0.5 + y));
+        return Paint.Linear(a, b, new Point(0.5 - x, 0.5 - y), new Point(0.5 + x, 0.5 + y));
     }
 
     private static double Luminance(Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255;
@@ -226,6 +226,15 @@ public sealed class CustomWidgetView : Grid
     /// <summary>Rahmen um ein Element mit Aktion. Meldet sich bei Bildschirmleser und Fernbedienung als Schaltfläche.</summary>
     private sealed class ActionBox(Action run) : Border
     {
+#if MAC
+        protected override Avalonia.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this, run);
+
+        private sealed class Peer(ActionBox owner, Action run) : Avalonia.Automation.Peers.ControlAutomationPeer(owner), Avalonia.Automation.Provider.IInvokeProvider
+        {
+            protected override Avalonia.Automation.Peers.AutomationControlType GetAutomationControlTypeCore() => Avalonia.Automation.Peers.AutomationControlType.Button;
+            public void Invoke() => Owner.Dispatcher.BeginInvoke(run);
+        }
+#else
         protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this, run);
 
         private sealed class Peer(ActionBox owner, Action run) : System.Windows.Automation.Peers.FrameworkElementAutomationPeer(owner), System.Windows.Automation.Provider.IInvokeProvider
@@ -234,6 +243,7 @@ public sealed class CustomWidgetView : Grid
             public override object? GetPattern(System.Windows.Automation.Peers.PatternInterface pattern) => pattern == System.Windows.Automation.Peers.PatternInterface.Invoke ? this : base.GetPattern(pattern);
             public void Invoke() => Owner.Dispatcher.BeginInvoke(run);
         }
+#endif
     }
 
     private TextBlock Block(CustomElement e, string text, string color, string fallback)
@@ -259,7 +269,7 @@ public sealed class CustomWidgetView : Grid
     {
         var image = _host.CustomWidgets.GetImage(e.Image);
         var frame = new Border { CornerRadius = new CornerRadius(e.Radius) };
-        if (image is not null) { frame.Background = new ImageBrush(image) { Stretch = e.Cover ? Stretch.UniformToFill : Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(frame, BitmapScalingMode.HighQuality); }
+        if (image is not null) { frame.Background = Paint.Picture(image, e.Cover ? Stretch.UniformToFill : Stretch.Uniform); RenderOptions.SetBitmapScalingMode(frame, BitmapScalingMode.HighQuality); }
         else if (_design) { frame.Res(Border.BackgroundProperty, "CardBrush"); frame.Child = Ui.Glyph("\uE8B9", Math.Clamp(Math.Min(e.Width, e.Height) * 0.35, 12, 40), "TextFaintBrush"); }
         return frame;
     }
@@ -273,7 +283,7 @@ public sealed class CustomWidgetView : Grid
         if (image is not null)
         {
             var size = Math.Clamp(e.Height * 0.55, 12, 64);
-            parts.Children.Add(new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.2), Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill } });
+            parts.Children.Add(new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.2), Background = Paint.Picture(image) });
         }
         else if (e.Glyph.Length > 0) { var glyph = Ui.Glyph(e.Glyph, e.FontSize * 1.15); glyph.Foreground = ThemeService.Solid(ThemeService.Parse(color, Colors.White)); parts.Children.Add(glyph); }
         if (e.Text.Length > 0)
@@ -304,14 +314,14 @@ public sealed class CustomWidgetView : Grid
     {
         item.Cursor = Cursors.Hand;
         item.Focusable = true;
-        item.FocusVisualStyle = (Style?)TryFindResource("Focus");
+        if (this.TryFindResource("Focus") is Style ring) item.FocusVisualStyle = ring;
         var name = e.Text.Length > 0 ? e.Text : ElementActions.All.First(a => a.Action == e.Action).Name;
         System.Windows.Automation.AutomationProperties.SetName(item, name);
         if (e.Action is ElementAction.OpenUrl or ElementAction.OpenPath) item.ToolTip = e.Target;
-        var lighten = new System.Windows.Media.Effects.DropShadowEffect { Color = _host.Theme.Accent, BlurRadius = 18, ShadowDepth = 0, Opacity = 0 };
+        var lighten = new DropShadowEffect { Color = _host.Theme.Accent, BlurRadius = 18, ShadowDepth = 0, Opacity = 0 };
         item.MouseEnter += (_, _) =>
         {
-            if (!_host.ReduceEffects) { item.Effect = lighten; lighten.BeginAnimation(DropShadowEffect.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.75, TimeSpan.FromMilliseconds(140))); }
+            if (!_host.ReduceEffects) { item.Effect = lighten; Anim.To(lighten, DropShadowEffect.OpacityProperty, 0.75, 140); }
             Anim.To(item, OpacityProperty, Math.Min(1, e.Opacity + 0.12), 120);
         };
         item.MouseLeave += (_, _) =>

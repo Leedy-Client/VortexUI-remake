@@ -6,7 +6,7 @@ using VortexUI.Core;
 
 // ReleaseGen key <privat.pem> <oeffentlich.pem>
 //   Legt ein Schlüsselpaar an. Ein vorhandener privater Schlüssel wird nie überschrieben, nur der öffentliche Teil neu geschrieben.
-// ReleaseGen add <Releaseordner> <privat.pem> <oeffentlich.pem> <versionen.json> <Version> <Datei.exe|Datei.msi> …
+// ReleaseGen add <Releaseordner> <privat.pem> <oeffentlich.pem> <versionen.json> <Version> <Datei.exe|Datei.msi|Datei-Mac-Intel.zip|Datei-Mac-Apple-Chip.zip> …
 //   Kopiert die Dateien in den Ordner, trägt die Version mit Größe und SHA-256 ein und signiert die Liste neu.
 //   Dazu entstehen Teil-Updates von den letzten Versionen, deren EXE noch im Ordner liegt, und ein gepacktes Gesamtpaket für alle anderen.
 Console.OutputEncoding = Encoding.UTF8;
@@ -57,10 +57,13 @@ static void Add(string folder, string secret, string open, string notes, string 
     release.Files = [];
     foreach (var file in files)
     {
-        var name = $"VortexUI-{version}{Path.GetExtension(file).ToLowerInvariant()}";
+        var extension = Path.GetExtension(file).ToLowerInvariant();
+        // Beide Mac-Pakete enden auf .zip, die Prozessorart steht im Namen.
+        var (kind, mac) = extension != ".zip" ? (extension.TrimStart('.'), "") : file.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? ("mac-x64", "-Mac-Intel") : file.Contains("Apple", StringComparison.OrdinalIgnoreCase) ? ("mac-arm64", "-Mac-Apple-Chip") : throw new UpdateException($"{Path.GetFileName(file)}: Im Namen fehlt „Intel“ oder „Apple“.");
+        var name = $"VortexUI-{version}{mac}{extension}";
         var target = Path.Combine(folder, name);
         File.Copy(file, target, overwrite: true);
-        release.Files.Add(new ReleaseFile { Kind = Path.GetExtension(file).TrimStart('.').ToLowerInvariant(), Url = name, Size = new FileInfo(target).Length, Sha256 = UpdateFiles.Hash(target) });
+        release.Files.Add(new ReleaseFile { Kind = kind, Url = name, Size = new FileInfo(target).Length, Sha256 = UpdateFiles.Hash(target) });
     }
     AddPatches(folder, release);
     feed.Releases.RemoveAll(r => r.Version == version);

@@ -23,7 +23,7 @@ public enum SkinPart { Under, Over }
 /// Zeichnet, was VortexUI selbst zu einem App-Design beiträgt. „Under“ liegt hinter dem Fenster (Umrandung, Schatten, Leuchten, Tönung),
 /// „Over“ darüber (Glanz und Lichtkante). Dieselbe Klasse zeichnet die Vorschau in den Einstellungen.
 /// </summary>
-public sealed class SkinVisual(SkinPart part) : FrameworkElement
+public sealed class SkinVisual(SkinPart part) : Drawn
 {
     private SkinLook? _look;
     private double _windowRadius;
@@ -66,8 +66,7 @@ public sealed class SkinVisual(SkinPart part) : FrameworkElement
             dc.PushClip(around);
             if (look.Shadow > 0)
             {
-                var drop = outer;
-                drop.Offset(0, look.ShadowDrop);
+                var drop = new Rect(outer.X, outer.Y + look.ShadowDrop, outer.Width, outer.Height);
                 Halo(dc, drop, radius, look.ShadowSize, Colors.Black, 0.62 * look.Shadow);
             }
             if (look.Glow > 0) Halo(dc, outer, radius, look.GlowSize, look.Accent, 0.75 * look.Glow);
@@ -79,7 +78,7 @@ public sealed class SkinVisual(SkinPart part) : FrameworkElement
         // Der Ring reicht einen halben Punkt unter das Fenster, sonst blitzt an dessen Kante der Hintergrund durch.
         var ring = Geometry.Combine(shape, Rounded(Rect.Inflate(window, -0.5, -0.5), Math.Max(0, _windowRadius - 0.5)), GeometryCombineMode.Exclude, null);
         ring.Freeze();
-        var brush = new LinearGradientBrush(
+        var brush = Paint.Linear(
         [
             new(ThemeService.Mix(look.Outline, Colors.White, 0.38), 0), new(look.Outline, 0.3), new(ThemeService.Mix(look.Outline, Colors.Black, 0.22), 0.72), new(ThemeService.Mix(look.Outline, Colors.White, 0.16), 1),
         ], new Point(0, 0), new Point(1, 1));
@@ -91,26 +90,18 @@ public sealed class SkinVisual(SkinPart part) : FrameworkElement
     private static void Halo(DrawingContext dc, Rect rect, double radius, double size, Color color, double strength)
     {
         var reach = radius + size;
-        GradientStopCollection Stops(double from)
-        {
-            var stops = new GradientStopCollection();
-            for (var i = 0; i <= 6; i++)
-            {
-                var t = i / 6.0;
-                stops.Add(new GradientStop(ThemeService.WithAlpha(color, (byte)(255 * strength * Math.Pow(1 - t, 2.2))), from + (1 - from) * t));
-            }
-            return stops;
-        }
+        IEnumerable<GradientStop> Stops(double from) => Enumerable.Range(0, 7).Select(i => i / 6.0)
+            .Select(t => new GradientStop(ThemeService.WithAlpha(color, (byte)(255 * strength * Math.Pow(1 - t, 2.2))), from + (1 - from) * t));
         void Corner(double cx, double cy, double x, double y)
         {
-            var brush = new RadialGradientBrush(Stops(radius / reach)) { MappingMode = BrushMappingMode.Absolute, Center = new Point(cx, cy), GradientOrigin = new Point(cx, cy), RadiusX = reach, RadiusY = reach };
+            var brush = Paint.Radial(Stops(radius / reach), radius: reach, center: new Point(cx, cy), absolute: true);
             brush.Freeze();
             dc.DrawRectangle(brush, null, new Rect(x, y, reach, reach));
         }
         void Edge(Rect area, Point from, Point to)
         {
             if (area.Width <= 0 || area.Height <= 0) return;
-            var brush = new LinearGradientBrush(Stops(0), from, to) { MappingMode = BrushMappingMode.Absolute };
+            var brush = Paint.Linear(Stops(0), from, to, absolute: true);
             brush.Freeze();
             dc.DrawRectangle(brush, null, area);
         }
@@ -136,15 +127,15 @@ public sealed class SkinVisual(SkinPart part) : FrameworkElement
         var shape = Rounded(window, _windowRadius);
         shape.Freeze();
         dc.PushClip(shape);
-        var sheen = new LinearGradientBrush([new(Color.FromArgb(A(0.13 * g), 255, 255, 255), 0), new(Color.FromArgb(A(0.035 * g), 255, 255, 255), 0.42), new(Color.FromArgb(0, 255, 255, 255), 0.46)], new Point(0, 0), new Point(0.72, 1));
+        var sheen = Paint.Linear([new(Color.FromArgb(A(0.13 * g), 255, 255, 255), 0), new(Color.FromArgb(A(0.035 * g), 255, 255, 255), 0.42), new(Color.FromArgb(0, 255, 255, 255), 0.46)], new Point(0, 0), new Point(0.72, 1));
         sheen.Freeze();
         dc.DrawRectangle(sheen, null, window);
         var foot = Math.Min(140, window.Height * 0.3);
-        var glow = new LinearGradientBrush(ThemeService.WithAlpha(look.Accent, 0), ThemeService.WithAlpha(look.Accent, A(0.12 * g)), 90);
+        var glow = Paint.Linear(ThemeService.WithAlpha(look.Accent, 0), ThemeService.WithAlpha(look.Accent, A(0.12 * g)), 90);
         glow.Freeze();
         dc.DrawRectangle(glow, null, new Rect(window.Left, window.Bottom - foot, window.Width, foot));
         dc.Pop();
-        var edge = new LinearGradientBrush([new(Color.FromArgb(A(0.75 * g), 255, 255, 255), 0), new(Color.FromArgb(A(0.18 * g), 255, 255, 255), 0.35), new(ThemeService.WithAlpha(look.Accent, A(0.2 * g)), 0.7), new(ThemeService.WithAlpha(ThemeService.Mix(look.Accent, Colors.White, 0.4), A(0.55 * g)), 1)], new Point(0, 0), new Point(1, 1));
+        var edge = Paint.Linear([new(Color.FromArgb(A(0.75 * g), 255, 255, 255), 0), new(Color.FromArgb(A(0.18 * g), 255, 255, 255), 0.35), new(ThemeService.WithAlpha(look.Accent, A(0.2 * g)), 0.7), new(ThemeService.WithAlpha(ThemeService.Mix(look.Accent, Colors.White, 0.4), A(0.55 * g)), 1)], new Point(0, 0), new Point(1, 1));
         edge.Freeze();
         var pen = new Pen(edge, 1.2);
         pen.Freeze();

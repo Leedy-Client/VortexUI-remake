@@ -1,7 +1,7 @@
 namespace VortexUI.App;
 
 /// <summary>Ring mit rundem Ende und Leuchtpunkt. Zeigt den Fortschritt eines Timers.</summary>
-public sealed class ProgressRing : FrameworkElement
+public sealed class ProgressRing : Drawn
 {
     private double _value;
     private Color _color = Colors.MediumPurple;
@@ -25,7 +25,7 @@ public sealed class ProgressRing : FrameworkElement
         dc.DrawEllipse(null, new Pen(this.Brush("TrackBrush"), thick), center, radius, radius);
         if (_value <= 0.0005) return;
         Point At(double share) => new(center.X + radius * Math.Sin(share * 2 * Math.PI), center.Y - radius * Math.Cos(share * 2 * Math.PI));
-        var brush = new LinearGradientBrush(ThemeService.Mix(_color, Colors.White, 0.3), _color, 65);
+        var brush = Paint.Linear(ThemeService.Mix(_color, Colors.White, 0.3), _color, 65);
         brush.Freeze();
         var glow = new Pen(ThemeService.Solid(ThemeService.WithAlpha(_color, 0x30)), thick + 6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         var pen = new Pen(brush, thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };

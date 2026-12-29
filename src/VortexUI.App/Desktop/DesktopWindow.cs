@@ -1,29 +1,14 @@
-using System.Runtime.InteropServices;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Shapes;
 
 namespace VortexUI.App;
 
-public static class WindowPlacer
-{
-    /// <summary>Setzt ein Fenster in physischen Pixeln. Zweimal, weil der erste Schritt auf einen Monitor mit anderer Skalierung wechseln kann.</summary>
-    public static void Place(IntPtr hwnd, RECT r, IntPtr? after = null)
-    {
-        var flags = Native.SWP_NOACTIVATE | (after is null ? Native.SWP_NOZORDER : 0);
-        for (var i = 0; i < 2; i++) Native.SetWindowPos(hwnd, after ?? 0, r.Left, r.Top, r.Width, r.Height, flags);
-    }
-
-    public static RECT ToPixels(MonitorDevice m, Box dip) => new(
-        m.Bounds.Left + (int)Math.Round(dip.X * m.Scale), m.Bounds.Top + (int)Math.Round(dip.Y * m.Scale),
-        m.Bounds.Left + (int)Math.Round(dip.Right * m.Scale), m.Bounds.Top + (int)Math.Round(dip.Bottom * m.Scale));
-}
-
 /// <summary>
 /// Der VortexUI-Desktop eines Monitors: ein randloses Fenster, das fest am unteren Ende der Fensterreihenfolge liegt,
 /// direkt über dem Windows-Desktop. Es taucht nicht in Alt+Tab auf und lässt sich nicht minimieren.
 /// </summary>
-public sealed class DesktopWindow : Window
+public sealed partial class DesktopWindow : Window
 {
     private readonly VortexHost _host;
     private readonly Image _back = new() { Stretch = Stretch.Fill };
@@ -37,13 +22,13 @@ public sealed class DesktopWindow : Window
     private StreamLayer? _stream;
     private readonly Dictionary<string, WidgetHost> _widgets = [];
     private WallpaperFrame? _frame;
-    private bool _closing, _raising, _covered, _editing, _playerFills;
+    private bool _closing, _covered, _editing, _playerFills;
     public bool IsCovered => _covered;
 
     public MonitorDevice Monitor { get; }
     public IntPtr Handle { get; private set; }
     public Box Area => new(0, 0, Monitor.WidthDip, Monitor.HeightDip);
-    public Box FreeArea => HasTaskbar ? Placement.FreeArea(_host.Settings.Current.Taskbar, Area) : Area;
+    public Box FreeArea => HasTaskbar ? Placement.FreeArea(_host.Settings.Current.Taskbar, _host.AreaOf(Monitor)) : _host.AreaOf(Monitor);
     private bool HasTaskbar => !_host.Preview && (Monitor.IsPrimary || _host.Settings.Current.Monitors.TaskbarOnAll);
 
     public DesktopWindow(VortexHost host, MonitorDevice monitor)
@@ -65,92 +50,26 @@ public sealed class DesktopWindow : Window
         if (host.Preview)
         {
             (Title, WindowStyle, ResizeMode, ShowInTaskbar, ShowActivated) = ($"VortexUI Vorschau {monitor.DeviceName[^1]}", WindowStyle.SingleBorderWindow, ResizeMode.CanMinimize, true, false); // Ohne Aktivierung, damit die Vorschau niemandem den Fokus nimmt.
-            (root.Width, root.Height, SizeToContent) = (monitor.WidthDip, monitor.HeightDip, SizeToContent.WidthAndHeight);
+            (root.Width, root.Height, Width, Height, SizeToContent) = (monitor.WidthDip, monitor.HeightDip, double.NaN, double.NaN, SizeToContent.WidthAndHeight); // Avalonia hält an einer festen Breite fest.
             (Left, Top) = (monitor.Bounds.Left / monitor.Scale, monitor.Bounds.Top / monitor.Scale);
-            Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Assets/vortex.ico"));
+            Icon = AppFiles.WindowIcon;
             StateChanged += (_, _) => SetCovered(WindowState == WindowState.Minimized);
         }
 
-        MouseRightButtonUp += (_, e) => { if (!e.Handled) OpenContextMenu(); };
-        MouseLeftButtonDown += (_, _) => { _host.Menu?.Hide(true); Keyboard.Focus(this); };
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _host.Desktop.EditMode) { _host.Desktop.SetEditMode(false); e.Handled = true; } };
+        this.MouseRightButtonUp += (_, e) => { if (!e.Handled) OpenContextMenu(); };
+        this.MouseLeftButtonDown += (_, _) => { _host.Menu?.Hide(true); Keyboard.Focus(this); };
+        this.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _host.Desktop.EditMode) { _host.Desktop.SetEditMode(false); e.Handled = true; } };
     }
 
     public void Present()
     {
         Handle = new WindowInteropHelper(this).EnsureHandle();
-        if (_host.Preview)
-        {
-            LoadWidgets();
-            ApplySettings();
-            LoadWallpaper();
-            Show();
-            return;
-        }
-        HwndSource.FromHwnd(Handle)!.AddHook(Hook);
-        Native.AddExStyle(Handle, Native.WS_EX_TOOLWINDOW, Native.WS_EX_APPWINDOW);
-        // Sonst hielte Windows den Desktop für eine Vollbild-App und schaltete Benachrichtigungen stumm.
-        Native.SetProp(Handle, "NonRudeHWND", 1);
-        var on = 1;
-        Native.DwmSetWindowAttribute(Handle, 3 /* TRANSITIONS_FORCEDISABLED */, ref on, 4);
-        Native.DwmSetWindowAttribute(Handle, 12 /* EXCLUDED_FROM_PEEK */, ref on, 4);
-        WindowPlacer.Place(Handle, Monitor.Bounds, Native.HWND_BOTTOM);
+        if (!_host.Preview) Attach();
         LoadWidgets();
         ApplySettings();
         LoadWallpaper();
         Show();
-        WindowPlacer.Place(Handle, Monitor.Bounds, Native.HWND_BOTTOM);
-    }
-
-    private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        switch ((uint)msg)
-        {
-            case Native.WM_WINDOWPOSCHANGING when !_raising && !_editing:
-                var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
-                if ((pos.flags & Native.SWP_NOZORDER) == 0)
-                {
-                    pos.hwndInsertAfter = Native.HWND_BOTTOM; // Auch beim Aktivieren nie über andere Fenster steigen.
-                    Marshal.StructureToPtr(pos, lParam, false);
-                }
-                break;
-            case Native.WM_DISPLAYCHANGE:
-                _host.ScheduleDisplayRefresh();
-                break;
-            case Native.WM_SYSCOMMAND when ((long)wParam & 0xFFF0) is 0xF020 or 0xF060: // Minimieren, Alt+F4
-                handled = true;
-                break;
-        }
-        if (msg == TaskbarCreated && Monitor.IsPrimary && DateTime.UtcNow - TrayHost.LastSelfBroadcastUtc > TimeSpan.FromSeconds(3)) _host.OnExplorerRestarted();
-        return 0;
-    }
-
-    private static readonly int TaskbarCreated = (int)Native.RegisterWindowMessage("TaskbarCreated");
-
-    private bool ShellIsAbove()
-    {
-        for (var h = Native.GetWindow(Handle, 3 /* HWNDPREV */); h != 0; h = Native.GetWindow(h, 3))
-            if (Native.IsWindowVisible(h) && Native.ClassName(h) is "Progman" or "WorkerW") return true;
-        return false;
-    }
-
-    /// <summary>Greift nur ein, wenn Windows seine eigene Desktop-Ebene wirklich über VortexUI gehoben hat.</summary>
-    public void RaiseAboveShell()
-    {
-        if (!ShellIsAbove()) return;
-        _raising = true;
-        Native.SetWindowPos(Handle, Native.HWND_TOP, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
-        _raising = false;
-        // Offene Fenster müssen darüber bleiben: vom untersten zum obersten neu einreihen.
-        foreach (var w in Enumerable.Reverse(ZOrder()))
-            Native.SetWindowPos(w, Native.HWND_TOP, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_ASYNCWINDOWPOS);
-    }
-
-    private static List<IntPtr> ZOrder()
-    {
-        var list = new List<IntPtr>();
-        Native.EnumWindows((h, _) => { if (WindowTracker.Describe(h) is { IsMinimized: false }) list.Add(h); return true; }, 0);
-        return list;
+        if (!_host.Preview) Settle();
     }
 
     // ---------------------------------------------------------------- Hintergrund
@@ -338,7 +257,7 @@ public sealed class DesktopWindow : Window
     {
         // Beim Bearbeiten liegt der Desktop vorn, sonst verdecken offene Fenster Widgets und Werkzeugleiste. Danach geht er wieder nach unten.
         _editing = on;
-        if (!_host.Preview) Native.SetWindowPos(Handle, on ? Native.HWND_TOP : Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        if (!_host.Preview) Lift(on);
         foreach (var w in _widgets.Values) w.SetEditMode(on);
         _overlay.Children.Clear();
         if (!on) return;
@@ -427,7 +346,7 @@ public sealed class DesktopWindow : Window
         _stream?.Close();
         foreach (var w in _widgets.Values) w.Stop();
         _widgets.Clear();
-        if (Handle != 0) Native.RemoveProp(Handle, "NonRudeHWND");
+        if (Handle != 0) Detach();
         Close();
     }
 

@@ -1,7 +1,5 @@
-using System.Diagnostics;
 using System.Net.Http;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Threading;
 
@@ -15,12 +13,11 @@ public enum InstallKind { SingleFile, Installer, Folder }
 /// <summary>
 /// Sucht, lädt und installiert neue Versionen. Vertraut wird nur der Signatur der Release-Liste, nicht dem Ort, von dem sie kommt.
 /// Installiert wird ausschließlich, was diese Liste mit Größe und SHA-256 nennt, und nur nach Zustimmung.
-/// Geladen wird möglichst nur der Unterschied zur vorhandenen EXE. Ausgetauscht wird immer die EXE an ihrem Platz, auch wenn sie ein Installer dorthin gebracht hat.
+/// Was geladen und wie ausgetauscht wird, steht je System in UpdateInstaller.cs, für den Mac in VortexUI.Mac/App/UpdateInstaller.cs.
 /// </summary>
-public sealed class UpdateService : IDisposable
+public sealed partial class UpdateService : IDisposable
 {
     private const int MaxFeedBytes = 2_000_000;
-    private const string ProductFamily = "{5C0E7A34-9B1D-4F62-A8C7-2D3E91F4B6A8}", ProgramComponent = "{E1B7C6D2-3A58-4C0F-9D41-7F20A6C5B913}";
 
     public static readonly Version Current = Trim(typeof(UpdateService).Assembly.GetName().Version!);
     private static readonly string PublicKey = ReadResource("update-schluessel.pem");
@@ -32,8 +29,6 @@ public sealed class UpdateService : IDisposable
     private (byte[] Data, string Signature)? _raw;
     private UpdateToast? _toast;
     private bool _notified;
-    private int _healthTicks;
-    private string _ownHash = "";
 
     public UpdateState State { get; } = UpdateState.Load();
     public UpdatePhase Phase { get; private set; }
@@ -51,7 +46,7 @@ public sealed class UpdateService : IDisposable
     public UpdateService(VortexHost host)
     {
         _host = host;
-        Kind = !AppFiles.IsSingleFile ? InstallKind.Folder : Installed().Contains(Environment.ProcessPath!, StringComparer.OrdinalIgnoreCase) ? InstallKind.Installer : InstallKind.SingleFile;
+        Kind = DetectKind();
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => OnTimer(), host.Dispatcher) { IsEnabled = false };
     }
 
@@ -59,7 +54,6 @@ public sealed class UpdateService : IDisposable
     private static Version Trim(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
     /// <summary>Was für das angebotene Update wirklich geladen wird. Null, solange nichts gefunden wurde.</summary>
     public ReleaseFile? Download { get; private set; }
-    public string KindName => Kind switch { InstallKind.Installer => "Mit dem Installer eingerichtet", InstallKind.Folder => "Ordner mit Begleitdateien", _ => "Einzelne EXE" };
     public static string KeyFingerprint { get; } = ReleaseFeed.Fingerprint(PublicKey);
 
     private static string ReadResource(string name)
@@ -110,34 +104,6 @@ public sealed class UpdateService : IDisposable
 
     // ---------------------------------------------------------------- Start
 
-    /// <summary>Liefert true, wenn VortexUI sich für eine bereits genehmigte Installation sofort wieder beendet.</summary>
-    public bool Begin(StartOptions options, bool wantsDesktop)
-    {
-        if (Kind == InstallKind.SingleFile && options is { UpdatedFrom: null, Safe: false, Recovered: false, Autostart: false } && RenewOlder(options.Activate || wantsDesktop, options.Preview > 0)) return true;
-        var outcome = UpdateOutcome.Take();
-        if (options.UpdatedFrom is not null) WatchHealth(options.UpdatedFrom, wantsDesktop);
-        else if (outcome is null && !options.Recovered) FindReady();
-        if (Phase == UpdatePhase.Ready && !Config.AskBeforeInstall && !options.Safe && Install(options.Activate || wantsDesktop)) return true;
-        if (outcome is not null) _host.Ui(() => ShowOutcome(outcome));
-        _timer.Start();
-        return false;
-    }
-
-    /// <summary>Meldet dem Helfer erst dann Erfolg, wenn die Oberfläche einige Sekunden läuft und der Desktop wirklich steht.</summary>
-    private void WatchHealth(string from, bool wantsDesktop)
-    {
-        var timer = new DispatcherTimer(DispatcherPriority.Background, _host.Dispatcher) { Interval = TimeSpan.FromSeconds(1) };
-        timer.Tick += (_, _) =>
-        {
-            if (++_healthTicks < 4 || wantsDesktop && !_host.HasDesktop) return;
-            timer.Stop();
-            Program.Signal(Ipc.HealthyEvent);
-            Log.Info($"Update von {from} auf {Current} erfolgreich.");
-            ShowToast(UpdateToast.Updated(_host, from));
-        };
-        timer.Start();
-    }
-
     private void ShowOutcome(UpdateOutcome outcome) => ShowToast(UpdateToast.Result(_host, outcome));
 
     /// <summary>Ein früher geladenes und noch nicht installiertes Update wird samt Signatur erneut geprüft.</summary>
@@ -151,7 +117,7 @@ public sealed class UpdateService : IDisposable
                 var data = File.ReadAllBytes(Path.Combine(folder, ReleaseFeed.FileName));
                 var signature = File.ReadAllText(Path.Combine(folder, ReleaseFeed.SignatureName));
                 var newer = ReleaseFeed.Verify(data, signature, PublicKey).NewerThan(Current);
-                if (newer.FirstOrDefault() is not { } release || release.File("exe") is not { } file || State.Skipped.Contains(release.Version) || State.Failed.Contains(release.Version)
+                if (newer.FirstOrDefault() is not { } release || release.File(PackageKind) is not { } file || State.Skipped.Contains(release.Version) || State.Failed.Contains(release.Version)
                     || !UpdateFiles.Matches(PackagePath(release), file.Size, file.Sha256)) { DeleteFolder(folder); continue; }
                 (Newer, _raw, Phase) = (newer, (data, signature), UpdatePhase.Ready);
                 return;
@@ -178,17 +144,13 @@ public sealed class UpdateService : IDisposable
         TryNotify();
     }
 
-    [StructLayout(LayoutKind.Sequential)] private struct LastInput { public uint Size, Time; }
-    [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput info);
-
     private string _tried = "";
     private string? _waiting;
 
     /// <summary>Was gerade gegen einen Neustart spricht, oder null.</summary>
     private string? WaitReason()
     {
-        var last = new LastInput { Size = 8 };
-        if (!TestQuiet && (!GetLastInputInfo(ref last) || unchecked((uint)Environment.TickCount - last.Time) < UpdatePolicy.QuietTime.TotalMilliseconds)) return "Der PC wird benutzt";
+        if (!TestQuiet && IdleTime() < UpdatePolicy.QuietTime) return $"Der {Os.Machine} wird benutzt";
         if (_host.IsEditing) return "Einstellungen oder Bearbeitungsmodus sind offen";
         if (_host.Media.State is { IsPlaying: true }) return "Es läuft Musik oder ein Video";
         if (_host.Discord.Call is not null) return "Ein Discord-Anruf läuft";
@@ -207,7 +169,7 @@ public sealed class UpdateService : IDisposable
         _waiting = reason;
         if (reason is not null) return false;
         _tried = release.Version; // Misslingt die Übergabe, folgt der normale Hinweis statt einer Endlosschleife.
-        Log.Info($"Update {release.Version} wird installiert, der PC ist gerade unbenutzt.");
+        Log.Info($"Update {release.Version} wird installiert, der {Os.Machine} ist gerade unbenutzt.");
         return Install(_host.HasDesktop);
     }
 
@@ -234,8 +196,7 @@ public sealed class UpdateService : IDisposable
             var known = _checked;
             _checked = true;
             (Newer, _raw) = (feed.NewerThan(Current), (data, signature));
-            if (Available is not null && _ownHash.Length == 0) _ownHash = await Task.Run(() => UpdateFiles.Hash(Environment.ProcessPath!));
-            Download = Available?.Best(_ownHash);
+            Download = Available is { } offer ? await ChooseAsync(offer) : null;
             if (Available?.Version != old) _notified = false;
             Phase = before == UpdatePhase.Ready && Available?.Version == old ? UpdatePhase.Ready : UpdatePhase.Idle;
             if (!known || Available?.Version != old) Log.Info(Available is { } r ? $"Update {r.Version} verfügbar." : "VortexUI ist aktuell.");
@@ -252,18 +213,11 @@ public sealed class UpdateService : IDisposable
 
     /// <summary>Neuere Version vorhanden und nicht übersprungen.</summary>
     public bool IsOffered => Available is { } r && !State.Skipped.Contains(r.Version);
-    public bool HasPackage => Kind != InstallKind.Folder && Available?.File("exe") is not null;
+    public bool HasPackage => Kind != InstallKind.Folder && Available?.File(PackageKind) is not null;
 
     /// <summary>„3,2 MB, nur die Änderungen“</summary>
     public string DownloadText => Download is not { } file ? "" : (file.Size < 1_000_000 ? $"{Math.Max(1, file.Size / 1000)} KB" : file.Size < 10_000_000 ? $"{file.Size / 1e6:0.0} MB" : $"{file.Size / 1e6:0} MB")
         + (file.Kind != ReleaseFile.PatchKind ? "" : string.IsNullOrEmpty(file.FromSha256) ? ", gepacktes Gesamtpaket" : ", nur die Änderungen");
-
-    private static bool IsMetered(string source)
-    {
-        if (UpdatePolicy.IsFolder(source)) return false;
-        try { return Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetConnectionCost().NetworkCostType is Windows.Networking.Connectivity.NetworkCostType.Fixed or Windows.Networking.Connectivity.NetworkCostType.Variable; }
-        catch (COMException) { return false; }
-    }
 
     private static async Task<(ReleaseFeed Feed, byte[] Data, string Signature)> FetchAsync(string source)
     {
@@ -317,14 +271,14 @@ public sealed class UpdateService : IDisposable
 
     // ---------------------------------------------------------------- Laden
 
-    private string PackagePath(Release release) => Path.Combine(VortexPaths.Updates, release.Version, "VortexUI.exe");
+    private string PackagePath(Release release) => Path.Combine(VortexPaths.Updates, release.Version, PackageName);
 
     public void CancelDownload() => _download?.Cancel();
 
     public async Task<bool> DownloadAsync()
     {
         if (Phase == UpdatePhase.Ready) return true;
-        if (Phase != UpdatePhase.Idle || Available is not { } release || release.File("exe") is not { } file || _raw is not { } raw) return false;
+        if (Phase != UpdatePhase.Idle || Available is not { } release || release.File(PackageKind) is not { } file || _raw is not { } raw) return false;
         (Phase, Progress, Error) = (UpdatePhase.Downloading, 0, "");
         _download = new CancellationTokenSource();
         var token = _download.Token;
@@ -371,18 +325,6 @@ public sealed class UpdateService : IDisposable
         return Phase == UpdatePhase.Ready;
     }
 
-    /// <summary>Lädt ein Paket und legt danach die vollständige, geprüfte EXE unter <paramref name="part"/> ab.</summary>
-    private async Task FetchPackageAsync(string source, ReleaseFile package, ReleaseFile full, string part, CancellationToken token)
-    {
-        var patched = package.Kind == ReleaseFile.PatchKind;
-        var file = patched ? part + ".patch" : part;
-        await CopyAsync(UpdatePolicy.Resolve(source, package.Url), file, package.Size, patched ? 0.85 : 1, token);
-        if (!UpdateFiles.Matches(file, package.Size, package.Sha256)) throw new UpdateException("Die geladene Datei stimmt nicht mit der signierten Prüfsumme überein. Sie wurde gelöscht.");
-        if (!patched) return;
-        FilePatch.Apply(Environment.ProcessPath, file, part, full.Size, full.Sha256, v => Report(0.85 + v * 0.15), token);
-        File.Delete(file);
-    }
-
     private long _reported;
     private void Report(double progress)
     {
@@ -418,7 +360,7 @@ public sealed class UpdateService : IDisposable
     /// <summary>Fragt nach, lädt bei Bedarf und startet die Installation.</summary>
     public async Task UpdateNowAsync()
     {
-        if (Kind == InstallKind.Folder) { VxDialog.Info("Automatisches Update nicht möglich", "Diese Ausgabe besteht aus einem Ordner mit mehreren Dateien. Lade bitte die neue Version aus der Release-Quelle und ersetze den Ordner von Hand."); return; }
+        if (Kind == InstallKind.Folder) { ReplaceByHand(); return; }
         if (!await DownloadAsync() || Available is not { } release) return;
         if (Config.AskBeforeInstall && !ConfirmInstall(release)) return;
         Install(_host.HasDesktop);
@@ -427,92 +369,14 @@ public sealed class UpdateService : IDisposable
     /// <summary>Holt die ausdrückliche Zustimmung zu Installationen ohne Rückfrage.</summary>
     public bool AgreeToAutomatic()
     {
-        if (!VxDialog.Confirm("Updates ohne Rückfrage installieren?", "VortexUI installiert dann jedes geladene und geprüfte Update von selbst: sobald du fünf Minuten nicht am PC bist oder beim nächsten Start. Während Musik, Vollbildprogrammen, einem Discord-Anruf oder offenen Einstellungen wartet es.\n\nWiederherstellungspunkt und Rückkehr zur alten Version gelten weiter. Du kannst das unter „Updates & Versionen“ jederzeit wieder ändern.", "Ohne Rückfrage installieren")) return false;
+        if (!VxDialog.Confirm("Updates ohne Rückfrage installieren?", $"VortexUI installiert dann jedes geladene und geprüfte Update von selbst: sobald du fünf Minuten nicht am {Os.Machine} bist oder beim nächsten Start. Während Musik, Vollbildprogrammen, einem Discord-Anruf oder offenen Einstellungen wartet es.\n\nWiederherstellungspunkt und Rückkehr zur alten Version gelten weiter. Du kannst das unter „Updates & Versionen“ jederzeit wieder ändern.", "Ohne Rückfrage installieren")) return false;
         _host.Settings.Update(SettingsSection.None, s => s.Updates.AskBeforeInstall = false);
         Raise();
         return true;
     }
 
     private static bool ConfirmInstall(Release release) => VxDialog.Confirm($"VortexUI {release.Version} installieren?",
-        "VortexUI wird dafür neu gestartet. Die Windows-Taskleiste ist kurz zu sehen, deine offenen Programme laufen weiter.\n\nVorher wird ein Wiederherstellungspunkt deiner Einstellungen angelegt. Startet die neue Version nicht, kommt die jetzige automatisch zurück.", "Neu starten und installieren");
-
-    /// <summary>Übergibt an den Helfer und beendet VortexUI. Alle Prüfungen des Pakets wiederholt der Helfer unmittelbar vor dem Austausch.</summary>
-    private bool Install(bool desktop)
-    {
-        if (Phase != UpdatePhase.Ready || Available is not { } release || release.File("exe") is not { } file) return false;
-        return Hand(new UpdateJob { Kind = "exe", Package = PackagePath(release), Size = file.Size, Sha256 = file.Sha256, To = release.Version }, $"Vor dem Update auf {release.Version}", desktop);
-    }
-
-    private bool Hand(UpdateJob job, string reason, bool desktop)
-    {
-        var target = job.Target.Length > 0 ? job.Target : Environment.ProcessPath!;
-        try
-        {
-            if (job.Kind != "config") ProbeWritable(Path.GetDirectoryName(target)!);
-            _host.Settings.Flush();
-            job.AppPid = Environment.ProcessId;
-            job.Target = target;
-            if (job.From.Length == 0) job.From = Current.ToString();
-            job.Arguments = _host.Preview ? ["--preview"] : [desktop ? "--activate" : "--no-activate"];
-            if (job.Kind != "config")
-            {
-                var point = RestorePoint.Create(job.From, reason).Folder;
-                if (job.RestoreConfig) job.UndoPoint = point; else job.RestorePoint = point;
-            }
-            JsonStore.Save(VortexPaths.UpdateJob, job);
-            var exe = AppFiles.PrepareGuard();
-            using var helper = Process.Start(new ProcessStartInfo(exe, ["--update"]) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! });
-            if (helper is null || helper.WaitForExit(400)) throw new UpdateException("Der Update-Helfer ließ sich nicht starten.");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UpdateException or System.ComponentModel.Win32Exception)
-        {
-            Log.Error("Update übergeben", ex);
-            Error = ex is UnauthorizedAccessException ? "VortexUI darf seinen eigenen Ordner nicht beschreiben. Lege die EXE an einen Ort, an dem du Schreibrechte hast." : ex.Message;
-            Raise();
-            return false;
-        }
-        Phase = UpdatePhase.Installing;
-        Raise();
-        _host.Ui(_host.Exit);
-        return true;
-    }
-
-    private static void ProbeWritable(string folder)
-    {
-        var probe = Path.Combine(folder, $".vortexui-{Environment.ProcessId}.tmp");
-        File.WriteAllText(probe, "");
-        File.Delete(probe);
-    }
-
-    // ---------------------------------------------------------------- Zurück
-
-    public static string? PreviousVersion
-    {
-        get
-        {
-            if (!File.Exists(VortexPaths.PreviousExe)) return null;
-            return Version.TryParse(FileVersionInfo.GetVersionInfo(VortexPaths.PreviousExe).FileVersion, out var v) && Trim(v) != Current ? Trim(v).ToString() : null;
-        }
-    }
-
-    /// <summary>Kehrt zur vorherigen Version zurück, mit den Einstellungen, die damals galten.</summary>
-    public void ReturnToPrevious(string version)
-    {
-        var point = RestorePoint.List().FirstOrDefault(p => p.Version == version);
-        if (!VxDialog.Confirm($"Zu VortexUI {version} zurückkehren?", (point is null ? "Zu dieser Version gibt es keinen Wiederherstellungspunkt, deine Einstellungen bleiben, wie sie sind." : $"Zusammen mit dem Programm kommen die Einstellungen vom {point.CreatedUtc.ToLocalTime():d. MMMM, HH:mm} Uhr zurück.")
-            + $" Der jetzige Stand wird vorher gesichert.\n\nVortexUI wird dafür neu gestartet. Version {Current} wird übersprungen, bis du sie wieder anzeigst.", "Neu starten und zurückkehren")) return;
-        try
-        {
-            // Der Platz für die vorherige Version wird gleich mit der jetzigen belegt.
-            var package = Path.Combine(VortexPaths.Updates, "zurueck", "VortexUI.exe");
-            Directory.CreateDirectory(Path.GetDirectoryName(package)!);
-            File.Copy(VortexPaths.PreviousExe, package, overwrite: true);
-            Skip(Current.ToString());
-            if (!Hand(new UpdateJob { Kind = "exe", Package = package, Size = new FileInfo(package).Length, Sha256 = UpdateFiles.Hash(package), To = version, RestorePoint = point?.Folder ?? "", RestoreConfig = true }, $"Vor der Rückkehr zu {version}", _host.HasDesktop))
-                VxDialog.Info("Rückkehr nicht möglich", Error);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { VxDialog.Info("Rückkehr nicht möglich", ex.Message); }
-    }
+        "VortexUI wird dafür neu gestartet. " + Os.Pick("Die Windows-Taskleiste ist kurz zu sehen, d", "D") + "eine offenen Programme laufen weiter.\n\nVorher wird ein Wiederherstellungspunkt deiner Einstellungen angelegt." + " Startet die neue Version nicht, kommt die jetzige automatisch zurück.", "Neu starten und installieren");
 
     public void RestoreConfiguration(RestorePoint point)
     {
@@ -526,11 +390,6 @@ public sealed class UpdateService : IDisposable
         if (!VxDialog.Confirm("Daten importieren?", $"Einstellungen, Layouts, Timer, eigene Widgets und Symbole werden durch die Daten aus diesem Ordner ersetzt:\n{folder}\n\nDer jetzige Stand wird vorher gesichert. VortexUI wird dafür neu gestartet.", "Neu starten und importieren")) return;
         try { HandConfiguration(RestorePoint.Import(folder)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { VxDialog.Info("Import nicht möglich", ex.Message); }
-    }
-
-    private void HandConfiguration(RestorePoint point)
-    {
-        if (!Hand(new UpdateJob { Kind = "config", RestorePoint = point.Folder, To = Current.ToString() }, "", _host.HasDesktop)) VxDialog.Info("Wiederherstellen nicht möglich", Error);
     }
 
     // ---------------------------------------------------------------- Hinweis
@@ -562,19 +421,6 @@ public sealed class UpdateService : IDisposable
         _notified = false; // Läuft VortexUI bis dahin durch, erscheint der Hinweis ohne Neustart wieder.
     }
 
-    [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
-
-    /// <summary>Spiele, Vollbildvideos und Präsentationen werden nie unterbrochen. Der Hinweis kommt dann später.</summary>
-    private bool IsBusy()
-    {
-        if (TestQuiet) return false;
-        if (SHQueryUserNotificationState(out var state) == 0 && state is 2 or 3 or 4) return true;
-        // Randlose Spiele und Videos meldet Windows nicht immer, und solange seine Taskleiste ausgeblendet ist, manchmal gar nichts.
-        var front = Native.GetForegroundWindow();
-        Native.GetWindowThreadProcessId(front, out var pid);
-        return pid != Environment.ProcessId && Monitors.GetAll().Any(m => WindowActions.IsFullscreen(front, m.Bounds));
-    }
-
     private void TryNotify()
     {
         if (_notified || _toast is not null || Phase is not (UpdatePhase.Idle or UpdatePhase.Ready) || Available is not { } release || !UpdatePolicy.ShouldNotify(Config, State, release.Version, DateTime.UtcNow) || IsBusy()) return;
@@ -593,67 +439,6 @@ public sealed class UpdateService : IDisposable
     public void ShowChanges(IReadOnlyList<Release> releases, string title = "Änderungsübersicht") => VxDialog.ShowForm(title, Ui.Column(18, [.. releases.Select(r => ReleaseNotes.Full(r))]));
 
     private void Raise() => Changed?.Invoke();
-
-    // ---------------------------------------------------------------- Installer erkennen
-
-    [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern uint MsiEnumRelatedProductsW(string family, uint reserved, uint index, StringBuilder product);
-    [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern int MsiGetComponentPathW(string product, string component, StringBuilder path, ref uint length);
-
-    /// <summary>Alle Orte, an denen der Installer VortexUI eingerichtet hat.</summary>
-    private static List<string> Installed()
-    {
-        var found = new List<string>();
-        try
-        {
-            var product = new StringBuilder(39);
-            for (var i = 0u; MsiEnumRelatedProductsW(ProductFamily, 0, i, product) == 0; i++)
-            {
-                var length = 1024u;
-                var path = new StringBuilder((int)length);
-                if (MsiGetComponentPathW(product.ToString(), ProgramComponent, path, ref length) == 3) found.Add(path.ToString());
-            }
-        }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { Log.Warn("Installer-Abfrage: " + ex.Message); }
-        return found;
-    }
-
-    // ---------------------------------------------------------------- Umstieg
-
-    /// <summary>
-    /// Einmaliger Umstieg: Diese EXE wurde von Hand gestartet, und an anderer Stelle liegt ein älteres VortexUI, vielleicht noch ohne Update-Funktion.
-    /// Auf Wunsch tauscht der Helfer jene Datei an ihrem Platz aus. Verknüpfungen, Autostart und Einstellungen gelten dadurch weiter.
-    /// </summary>
-    private bool RenewOlder(bool desktop, bool preview)
-    {
-        if (OlderCopy(preview) is not { } older) return false;
-        var choice = VxDialog.Choose($"VortexUI {older.Version} auf {Current} aktualisieren?",
-            $"Auf diesem PC ist schon VortexUI {older.Version} eingerichtet:\n{older.Path}\n\nEs lässt sich an seinem Platz erneuern. Einstellungen, Widgets, Themes, Layouts und Taskleiste bleiben erhalten, vorher wird ein Wiederherstellungspunkt angelegt. Spätere Updates kommen dann direkt in VortexUI, und diese Datei hier wird nicht mehr gebraucht.",
-            ("Nur diese Datei starten", "CardButton"), ("Jetzt aktualisieren", "AccentButton"));
-        if (choice != 1)
-        {
-            if (choice == 0) { State.KeepOlder.Add(older.Path); State.Save(); }
-            return false;
-        }
-        var own = Environment.ProcessPath!;
-        if (Hand(new UpdateJob { Kind = "exe", Target = older.Path, From = older.Version.ToString(), Package = own, Size = new FileInfo(own).Length, Sha256 = UpdateFiles.Hash(own), To = Current.ToString() }, $"Vor dem Umstieg auf {Current}", desktop)) return true;
-        VxDialog.Info("Aktualisieren nicht möglich", Error + "\n\nVortexUI startet jetzt aus dieser Datei. Das ältere bleibt unverändert.");
-        return false;
-    }
-
-    private (string Path, Version Version)? OlderCopy(bool preview)
-    {
-        string?[] places = [Program.Replaced, .. Installed(), Autostart.Target, AppCatalog.ShortcutTarget(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "VortexUI.lnk"))];
-        foreach (var path in places.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (path.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) || !Path.GetFileName(path).Equals("VortexUI.exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(path) || State.KeepOlder.Contains(path, StringComparer.OrdinalIgnoreCase)) continue;
-            var info = FileVersionInfo.GetVersionInfo(path);
-            if (info.ProductName != "VortexUI" || !Version.TryParse(info.FileVersion, out var version) || Trim(version) >= Current) continue;
-            Log.Info($"Älteres VortexUI {Trim(version)} gefunden: {path}");
-            // Eine Vorschau darf nur anbieten, was sie selbst abgelöst hat, nicht das eingerichtete VortexUI.
-            if (!preview || path == Program.Replaced) return (path, Trim(version));
-        }
-        return null;
-    }
 
     public void Dispose()
     {

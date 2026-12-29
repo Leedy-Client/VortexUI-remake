@@ -96,7 +96,7 @@ public sealed partial class SettingsPages
     {
         var badge = new Border { Width = 42, Height = 42, Child = Ui.Glyph(glyph, 18) }.Res(Border.BackgroundProperty, "HoverBrush").Res(Border.CornerRadiusProperty, "SmallRadius");
         var description = Ui.Text(hint, 11.5, "TextFaintBrush");
-        (description.TextWrapping, description.MaxHeight) = (TextWrapping.Wrap, 32);
+        Ui.TwoLines(description);
         var text = Ui.Column(1, Ui.Text(name, 13.5, weight: FontWeights.SemiBold), description);
         (text.VerticalAlignment, text.Margin) = (VerticalAlignment.Center, new Thickness(13, 0, 8, 0));
         var card = Ui.Button(Ui.Columns((Ui.Auto, badge), (Ui.Star, text), (Ui.Auto, Ui.Glyph("\uE710", 13, "TextFaintBrush"))), click, "CardButton", tip);
@@ -179,7 +179,7 @@ public sealed partial class SettingsPages
         var view = new CustomWidgetView(host, widget, design: true);
         var stage = new Grid { Children = { view } };
         // Glas ist hier nur angedeutet: Echte Glasflächen brauchen den Desktop dahinter.
-        if (widget.Background == BackgroundKind.Glass) stage.Background = new LinearGradientBrush(Color.FromArgb(0x55, 0x8A, 0x5B, 0xE8), Color.FromArgb(0x35, 0x30, 0x14, 0x60), 60);
+        if (widget.Background == BackgroundKind.Glass) stage.Background = Paint.Linear(Color.FromArgb(0x55, 0x8A, 0x5B, 0xE8), Color.FromArgb(0x35, 0x30, 0x14, 0x60), 60);
         return new Border { Height = height, CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = new Viewbox { Child = stage, Margin = new Thickness(6), Stretch = Stretch.Uniform } }.Res(Border.BackgroundProperty, "CardBrush");
     }
 

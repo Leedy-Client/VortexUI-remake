@@ -58,7 +58,12 @@ public sealed class TodoWidget : Widget
             _input.Clear();
             Save();
         };
-        _input.LostKeyboardFocus += (_, _) => { if (_input.Text.Length == 0) { _input.Visibility = Visibility.Collapsed; Render(); } };
+        _input.LostKeyboardFocus += (_, _) =>
+        {
+            if (_input.Text.Length > 0) return;
+            _input.Visibility = Visibility.Collapsed;
+            if (_items.Count == 0) Render(); // Sonst verschwände das Häkchen, auf das gerade jemand klickt, vor dem Loslassen der Taste.
+        };
         Rows(16,
             (Ui.Auto, Header("\uE73A", "To-Do", Ui.Icon("\uE74D", ClearDone, "Erledigte entfernen", 13, 30), Ui.Icon("\uE710", BeginAdd, "Aufgabe hinzufügen", 14, 30))),
             (Ui.Star, new Border { Margin = new Thickness(0, 10, 0, 0), Child = Ui.Scroll(_list) }), (Ui.Auto, _input));
@@ -109,8 +114,7 @@ public static class FileTile
         IconService.Assign(image, app.Icons.GetAsync(shellPath, 64));
         var label = Ui.Text(name, 11.5);
         label.TextAlignment = TextAlignment.Center;
-        label.TextWrapping = TextWrapping.Wrap;
-        label.MaxHeight = 31;
+        Ui.TwoLines(label);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         var button = Ui.Button(Ui.Column(6, image, label), open, "GhostButton", name);
         button.Padding = new Thickness(4, 8, 4, 4);
@@ -133,9 +137,9 @@ public sealed class QuickAccessWidget : Widget
         var add = Ui.Icon("\uE710", () => { }, "Hinzufügen", 14, 30);
         add.Click += (_, _) => OpenAddMenu(add);
         Rows(16, (Ui.Auto, Header("\uE734", "Schnellzugriff", add)), (Ui.Star, new Border { Margin = new Thickness(-4, 8, -4, 0), Child = Ui.Scroll(_tiles) }));
-        AllowDrop = true;
+        this.AllowDrop = true;
         Background = Brushes.Transparent;
-        Drop += (_, e) =>
+        this.Drop += (_, e) =>
         {
             if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
             foreach (var file in files) Add(System.IO.Path.GetFileNameWithoutExtension(file), file);
@@ -247,7 +251,7 @@ public sealed class DesktopFilesWidget : Widget
                     e.Handled = true;
                     var menu = new ContextMenu();
                     menu.Items.Add(Ui.MenuItem("Öffnen", "\uE8A7", () => Launcher.Open(path, name)));
-                    menu.Items.Add(Ui.MenuItem("Im Explorer anzeigen", "\uE838", () => Launcher.Open("explorer.exe", name, $"/select,\"{path}\"")));
+                    menu.Items.Add(Ui.MenuItem($"Im {Os.Files} anzeigen", "\uE838", () => Launcher.Open("explorer.exe", name, $"/select,\"{path}\"")));
                     Ui.OpenMenu(menu, tile);
                 };
                 _tiles.Children.Add(tile);

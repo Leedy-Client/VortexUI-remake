@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Prüft die Mac-Oberfläche ohne sichtbare Fenster. Läuft unter Windows und unter macOS mit "dotnet run". -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Zum Prüfen genügt auch eine neuere Laufzeit, die App selbst bringt .NET 8 mit. -->
+    <RollForward>Major</RollForward>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <RuntimeFrameworkVersion>8.0.34</RuntimeFrameworkVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\VortexUI.Mac\VortexUI.Mac.csproj" />
+    <PackageReference Include="Avalonia.Headless" Version="11.3.24" />
+  </ItemGroup>
+</Project>

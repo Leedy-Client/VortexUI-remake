@@ -74,21 +74,22 @@ public readonly record struct Hotkey(bool Ctrl, bool Alt, bool Shift, bool Win, 
         _ => Named.FirstOrDefault(p => p.Value == vk).Key,
     };
 
-    public override string ToString() => Join("Ctrl", "Shift", KeyName(VirtualKey) ?? "?");
+    public override string ToString() => Join("Ctrl", "Alt", "Shift", "Win", KeyName(VirtualKey) ?? "?");
 
     public string ToDisplayString()
     {
         var name = KeyName(VirtualKey) ?? "?";
-        return Join("Strg", "Umschalt", German.GetValueOrDefault(name, name));
+        name = German.GetValueOrDefault(name, name);
+        return OperatingSystem.IsMacOS() ? Join("Ctrl", "Option", "Umschalt", "Cmd", name) : Join("Strg", "Alt", "Umschalt", "Win", name);
     }
 
-    private string Join(string ctrl, string shift, string key)
+    private string Join(string ctrl, string alt, string shift, string win, string key)
     {
         var parts = new List<string>(5);
         if (Ctrl) parts.Add(ctrl);
-        if (Alt) parts.Add("Alt");
+        if (Alt) parts.Add(alt);
         if (Shift) parts.Add(shift);
-        if (Win) parts.Add("Win");
+        if (Win) parts.Add(win);
         parts.Add(key);
         return string.Join("+", parts);
     }

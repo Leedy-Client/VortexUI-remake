@@ -4,12 +4,13 @@ namespace VortexUI.AssetGen;
 
 public static class Program
 {
-    /// <summary>Aufruf: AssetGen &lt;Asset-Ordner&gt; [Breite] [Szene]   oder   AssetGen shaders &lt;Shader-Ordner&gt;   oder   AssetGen testvideo &lt;Datei.mp4&gt;   oder   AssetGen testplayer [Sekunden] [Cover] [Titel]</summary>
+    /// <summary>Aufruf: AssetGen &lt;Asset-Ordner&gt; [Breite] [Szene]   oder   AssetGen shaders &lt;Shader-Ordner&gt;   oder   AssetGen mac &lt;src/VortexUI.Mac/Assets/Mac&gt;   oder   AssetGen testvideo &lt;Datei.mp4&gt;   oder   AssetGen testplayer [Sekunden] [Cover] [Titel]</summary>
     [STAThread]
     public static int Main(string[] args)
     {
         if (args.Length == 0) { Console.Error.WriteLine("AssetGen <Asset-Ordner> [Breite=3840] [mondnacht|sakura|torii|aurora|icon]"); return 1; }
         if (args[0] == "shaders") return Shaders.Compile(args[1]);
+        if (args[0] == "mac") { IconFile.WriteMac(args[1]); return 0; }
         if (args[0] == "testplayer") return TestPlayer.RunAsync(args).GetAwaiter().GetResult();
         if (args[0] == "testvideo") return TestVideo.WriteAsync(args[1]).GetAwaiter().GetResult();
         var width = args.Length > 1 ? int.Parse(args[1]) : 3840;
@@ -302,12 +303,40 @@ public static class IconFile
         foreach (var image in images) writer.Write(image);
     }
 
-    private static BitmapSource Render(int size)
+    /// <summary>Programmsymbol und Menüleistensymbol der Mac-Fassung.</summary>
+    public static void WriteMac(string folder)
+    {
+        (string Type, int Size)[] entries = [("ic07", 128), ("ic08", 256), ("ic09", 512), ("ic10", 1024), ("ic11", 32), ("ic12", 64), ("ic13", 256), ("ic14", 512)];
+        // macOS lässt um die Kachel einen Rand von 100 auf 1024 Punkten.
+        var images = entries.Select(e => (e.Type, Data: Png(Render(e.Size, 824 / 1024.0 / 0.96)))).ToList();
+        using var writer = new BinaryWriter(File.Create(Path.Combine(folder, "VortexUI.icns")));
+        void Number(int value) => writer.Write(System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(value));
+        writer.Write("icns"u8); Number(8 + images.Sum(i => 8 + i.Data.Length));
+        foreach (var (type, data) in images) { writer.Write(System.Text.Encoding.ASCII.GetBytes(type)); Number(8 + data.Length); writer.Write(data); }
+
+        // macOS färbt das Menüleistensymbol selbst ein, deshalb zählt nur die Deckkraft.
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(0.64, 0.64));
+            dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(0xA0, 0, 0, 0)), null, Geometry.Parse(LeftArm));
+            dc.DrawGeometry(Brushes.Black, null, Geometry.Parse(RightArm));
+        }
+        var bitmap = new RenderTargetBitmap(64, 64, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        File.WriteAllBytes(Path.Combine(folder, "menueleiste.png"), Png(bitmap));
+    }
+
+    private const string LeftArm = "M4,12 L30,12 L50,62 L50,90 L42,90 Z", RightArm = "M96,12 L70,12 L50,62 L50,90 L58,90 Z";
+
+    /// <param name="fill">Anteil der Fläche, den die Kachel nutzt.</param>
+    private static BitmapSource Render(int size, double fill = 1)
     {
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
             dc.PushTransform(new ScaleTransform(size / 100.0, size / 100.0));
+            dc.PushTransform(new ScaleTransform(fill, fill, 50, 50));
             var tile = new RectangleGeometry(new Rect(2, 2, 96, 96), 23, 23);
             dc.DrawGeometry(new LinearGradientBrush(Color.FromRgb(0x24, 0x10, 0x4A), Color.FromRgb(0x0A, 0x05, 0x1C), 90), null, tile);
             dc.PushClip(tile);
@@ -318,9 +347,9 @@ public static class IconFile
             var scale = size < 32 ? 0.84 : 0.70;
             dc.PushTransform(new TranslateTransform(50 - 50 * scale, 51 - 51 * scale));
             dc.PushTransform(new ScaleTransform(scale, scale));
-            dc.DrawGeometry(new LinearGradientBrush(Color.FromRgb(0xB4, 0x56, 0xFF), Color.FromRgb(0xF0, 0x5C, 0xE0), 60), null, Geometry.Parse("M4,12 L30,12 L50,62 L50,90 L42,90 Z"));
-            dc.DrawGeometry(new LinearGradientBrush(Color.FromRgb(0xF1, 0xDC, 0xFF), Color.FromRgb(0xC8, 0x86, 0xFF), 90), null, Geometry.Parse("M96,12 L70,12 L50,62 L50,90 L58,90 Z"));
-            dc.Pop(); dc.Pop(); dc.Pop();
+            dc.DrawGeometry(new LinearGradientBrush(Color.FromRgb(0xB4, 0x56, 0xFF), Color.FromRgb(0xF0, 0x5C, 0xE0), 60), null, Geometry.Parse(LeftArm));
+            dc.DrawGeometry(new LinearGradientBrush(Color.FromRgb(0xF1, 0xDC, 0xFF), Color.FromRgb(0xC8, 0x86, 0xFF), 90), null, Geometry.Parse(RightArm));
+            dc.Pop(); dc.Pop(); dc.Pop(); dc.Pop();
         }
         var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);

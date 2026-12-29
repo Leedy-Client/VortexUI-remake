@@ -1,15 +1,13 @@
-using System.Runtime.InteropServices;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace VortexUI.App;
 
-/// <summary>Die VortexUI-Taskleiste eines Monitors.</summary>
-public sealed class TaskbarWindow : Window
+/// <summary>Die VortexUI-Taskleiste eines Monitors oder die obere Leiste mit Menüs und Status.</summary>
+public sealed class TaskbarWindow : Window, IBar
 {
-    private const int AppBarMessage = 0x400 + 211;
-
     private readonly VortexHost _host;
     private readonly GlassPanel _glass = new() { IsBar = true };
     private readonly TranslateTransform _slide = new();
@@ -24,10 +22,12 @@ public sealed class TaskbarWindow : Window
     private WallpaperFrame? _frame;
     private BrandButton? _start;
     private Box _box;
-    private bool _closing, _registered, _hidden, _fullscreen;
-    private double _reserved = -1;
-    private DockEdge _reservedEdge;
-    private long _outsideSince, _lastReposition;
+    private bool _closing, _hidden, _fullscreen;
+    private long _outsideSince;
+    private readonly bool _top;
+    private AppBar _appBar = null!;
+    private TaskbarSettings _topConfig = null!;
+    private TopMenus? _menus;
     private Point _dragStart;
     private bool _movingBar;
 
@@ -42,13 +42,17 @@ public sealed class TaskbarWindow : Window
     /// <summary>Abstand zweier Symbole entlang der Leiste.</summary>
     public double TileSize => Config.Size - 6;
     public BarMotionDriver Motion { get; }
-    private TaskbarSettings Config => _host.Settings.Current.Taskbar;
-    private Box MonitorBox => new(0, 0, Monitor.WidthDip, Monitor.HeightDip);
+    public TaskbarSettings Config => _top ? _topConfig : _host.Settings.Current.Taskbar;
+    private Box MonitorBox => _top ? new(0, 0, Monitor.WidthDip, Monitor.HeightDip) : _host.AreaOf(Monitor);
+    /// <summary>Mit oberer Leiste stehen Uhr und Statussymbole nur dort.</summary>
+    private bool HasStatus => _top || !Config.TopBar;
 
-    public TaskbarWindow(VortexHost host, MonitorDevice monitor)
+    /// <param name="top">Obere Leiste: links Menüs statt Startsymbol und Programmen.</param>
+    public TaskbarWindow(VortexHost host, MonitorDevice monitor, bool top = false)
     {
-        (_host, Monitor) = (host, monitor);
-        Title = "VortexUI Taskleiste";
+        (_host, Monitor, _top) = (host, monitor, top);
+        if (top) _topConfig = Placement.TopBar(host.Settings.Current.Taskbar);
+        Title = top ? "VortexUI Obere Leiste" : "VortexUI Taskleiste";
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
@@ -61,7 +65,7 @@ public sealed class TaskbarWindow : Window
         _glass.RenderTransform = _slide;
         Content = _glass;
         Motion = new BarMotionDriver(host, this, _glass);
-        MouseRightButtonUp += (_, e) => { if (!e.Handled) { e.Handled = true; OpenMenu(CreateMenu(), _glass); } };
+        MouseRightButtonUp += (_, e) => { if (!e.Handled) { e.Handled = true; OpenMenu(BarMenus.Bar(_host), _glass); } };
         _autoHide.Tick += (_, _) => CheckAutoHide();
         _status.Tick += (_, _) => UpdateStatus();
         _glass.MouseLeftButtonDown += BeginMove;
@@ -72,6 +76,7 @@ public sealed class TaskbarWindow : Window
     public void Present()
     {
         Handle = new WindowInteropHelper(this).EnsureHandle();
+        _appBar = new AppBar(Handle, Monitor, ApplyPosition, SetFullscreen);
         HwndSource.FromHwnd(Handle)!.AddHook(Hook);
         Native.AddExStyle(Handle, Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE, Native.WS_EX_APPWINDOW);
         Rebuild();
@@ -111,17 +116,7 @@ public sealed class TaskbarWindow : Window
     private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == (int)Native.WM_MOUSEACTIVATE) { handled = true; return 3; } // MA_NOACTIVATE: das aktive Fenster behält den Fokus.
-        if (msg == AppBarMessage && !_closing)
-        {
-            // ABN_POSCHANGED. Gedrosselt, damit sich Leisten auf mehreren Monitoren nicht gegenseitig endlos anstoßen.
-            if (wParam == 1 && _reserved > 0 && Environment.TickCount64 - _lastReposition > 2000)
-            {
-                _lastReposition = Environment.TickCount64;
-                _reserved = -1;
-                Dispatcher.BeginInvoke(DispatcherPriority.Background, ApplyPosition);
-            }
-            if (wParam == 2) SetFullscreen(lParam != 0); // ABN_FULLSCREENAPP
-        }
+        if (!_closing) _appBar.Receive(msg, wParam, lParam);
         return 0;
     }
 
@@ -130,7 +125,7 @@ public sealed class TaskbarWindow : Window
     /// <summary>Platz für die Wölbung. Ohne Hover-Animationen ist das Fenster genau so groß wie die Leiste.</summary>
     private Thickness WantedRoom()
     {
-        if (!BarMotionDriver.Active) return default;
+        if (_top || !BarMotionDriver.Active) return default;
         const double room = BarMotionDriver.Headroom;
         return Config.Edge switch
         {
@@ -142,12 +137,14 @@ public sealed class TaskbarWindow : Window
     /// <summary>Regler der Hover-Animationen: Die Leiste bleibt stehen und führt die Änderung kurz vor.</summary>
     public void RefreshMotion()
     {
+        if (_top) return;
         if (WantedRoom() != _glass.Room) { Rebuild(); return; }
         Motion.Demo();
     }
 
     public void Rebuild()
     {
+        if (_top) _topConfig = Placement.TopBar(_host.Settings.Current.Taskbar);
         var c = Config;
         var vertical = Placement.IsVertical(c);
         var room = _glass.Room = WantedRoom();
@@ -167,7 +164,7 @@ public sealed class TaskbarWindow : Window
         _glass.Tint = c.Style == BarStyle.Minimal ? 0.012 : Math.Max(0.012, c.Opacity); // Ein Hauch Deckkraft hält die Fläche anklickbar.
         _glass.InvalidateVisual();
 
-        var start = StartButton(vertical);
+        var start = _top ? _menus = new TopMenus(_host, (menu, owner) => OpenMenu(menu, owner, PlacementMode.Bottom)) : StartButton(vertical);
         var status = Status(vertical);
         var apps = new ScrollViewer
         {
@@ -220,31 +217,20 @@ public sealed class TaskbarWindow : Window
         var button = _start = new BrandButton(_host, Config.Size) { IsOpen = _host.Menu?.IsOpen == true };
         button.Click += (_, _) => _host.ToggleMenu(monitor: Monitor.Handle);
         button.Margin = vertical ? new Thickness(5, brand.Before, 5, brand.After) : new Thickness(brand.Before, 5, brand.After, 5);
-        button.MouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(SystemMenu(), button); };
+        button.MouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(BarMenus.Start(_host), button); };
         button.MouseEnter += (_, e) => Motion.Enter(button, e.GetPosition(button));
         button.MouseMove += (_, e) => Motion.Move(button, e.GetPosition(button));
         button.MouseLeave += (_, _) => Motion.Leave(button);
         return button;
     }
 
-    /// <summary>Ersatz für das Win+X-Menü.</summary>
-    private ContextMenu SystemMenu()
-    {
-        var menu = new ContextMenu();
-        foreach (var link in SystemLinks.Main) menu.Items.Add(Ui.MenuItem(link.Name, link.Glyph, link.Open));
-        menu.Items.Add(new Separator());
-        menu.Items.Add(Ui.MenuItem("Originales Startmenü", "\uE71D", () => KeyboardHook.SendWinCombo()));
-        menu.Items.Add(Ui.MenuItem("VortexUI beenden", "\uE7E8", _host.Exit));
-        return menu;
-    }
-
     private StackPanel Status(bool vertical)
     {
-        var c = Config;
+        var c = HasStatus ? Config : new TaskbarSettings { ShowTray = false, ShowNetwork = false, ShowVolume = false, ShowBattery = false, ShowClock = false, ShowNotifications = false };
         var panel = new StackPanel { Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal };
         Button Small(string glyph, string tip, Action click)
         {
-            var b = Ui.Icon(glyph, click, tip, 15, 34);
+            var b = Ui.Icon(glyph, click, tip, _top ? 13.5 : 15, _top ? 28 : 34);
             b.Focusable = false;
             b.VerticalAlignment = VerticalAlignment.Center;
             b.HorizontalAlignment = HorizontalAlignment.Center;
@@ -273,7 +259,7 @@ public sealed class TaskbarWindow : Window
             var content = c.Size < 44 && !vertical ? Ui.Row(8, _date, _time) : Ui.Column(0, _time, _date);
             var clock = Ui.Button(content, () => { }, "GhostButton");
             clock.Padding = vertical ? new Thickness(2, 5, 2, 5) : new Thickness(10, 0, 10, 0);
-            clock.Margin = vertical ? new Thickness(4, 2, 4, 2) : new Thickness(2, 5, 2, 5);
+            clock.Margin = vertical ? new Thickness(4, 2, 4, 2) : _top ? new Thickness(2) : new Thickness(2, 5, 2, 5);
             clock.Focusable = false;
             System.Windows.Automation.AutomationProperties.SetName(clock, "Uhr und Kalender");
             clock.Click += (_, _) => Toggle("calendar", clock, CalendarFlyout);
@@ -283,38 +269,16 @@ public sealed class TaskbarWindow : Window
             .MouseRightButtonUp += (_, e) => { e.Handled = true; Launcher.Open("ms-actioncenter:controlcenter/&showFooter=true"); };
 
         var peek = new Border { Background = Brushes.Transparent, ToolTip = "Desktop anzeigen (Win+D)", Cursor = Cursors.Hand, Child = new Border { CornerRadius = new CornerRadius(1) }.Res(Border.BackgroundProperty, "TrackBrush") };
-        if (vertical) { peek.Height = 12; peek.Padding = new Thickness(16, 5, 16, 5); } else { peek.Width = 12; peek.Padding = new Thickness(5, 16, 5, 16); }
+        if (vertical) { peek.Height = 12; peek.Padding = new Thickness(16, 5, 16, 5); } else { peek.Width = 12; peek.Padding = _top ? new Thickness(5, 8, 5, 8) : new Thickness(5, 16, 5, 16); }
         peek.MouseLeftButtonUp += (_, e) => { e.Handled = true; _host.ToggleShowDesktop(); };
         panel.Children.Add(peek);
         return panel;
     }
 
-    private ContextMenu CreateMenu()
-    {
-        var menu = new ContextMenu();
-        menu.Items.Add(Ui.MenuItem("Task-Manager", "\uE9D9", SystemLinks.TaskManager.Open));
-        menu.Items.Add(Ui.MenuItem("Desktop anzeigen", "\uE7C4", _host.ToggleShowDesktop, "Win+D"));
-        var position = Ui.MenuItem("Position", "\uE90E", null);
-        foreach (var (edge, name) in new[] { (DockEdge.Bottom, "Unten"), (DockEdge.Top, "Oben"), (DockEdge.Left, "Links"), (DockEdge.Right, "Rechts"), (DockEdge.Free, "Frei") })
-        {
-            var item = Ui.MenuItem(name, null, () => _host.Settings.Update(SettingsSection.Taskbar, s => s.Taskbar.Edge = edge));
-            item.IsChecked = Config.Edge == edge;
-            position.Items.Add(item);
-        }
-        menu.Items.Add(position);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(Ui.MenuItem("Taskleisten-Einstellungen", "\uE713", () => _host.ShowSettings("taskbar")));
-        menu.Items.Add(Ui.MenuItem("VortexUI beenden", "\uE7E8", _host.Exit));
-        return menu;
-    }
-
-    public void OpenMenu(ContextMenu menu, FrameworkElement owner)
+    public void OpenMenu(ContextMenu menu, FrameworkElement owner, PlacementMode mode = PlacementMode.MousePoint)
     {
         _flyout?.Close();
-        // Für die Dauer des Menüs aktivierbar machen, sonst schließt es bei Klicks in andere Fenster nicht.
-        Native.AddExStyle(Handle, 0, Native.WS_EX_NOACTIVATE);
-        menu.Closed += (_, _) => Native.AddExStyle(Handle, Native.WS_EX_NOACTIVATE);
-        Ui.OpenMenu(menu, owner);
+        _appBar.OpenMenu(menu, owner, mode);
     }
 
     // ---------------------------------------------------------------- Position
@@ -322,7 +286,7 @@ public sealed class TaskbarWindow : Window
     public void ApplyPosition()
     {
         if (_closing || Handle == 0) return;
-        if (!_host.Preview) ApplyReservation(); // Die Vorschau verändert den Arbeitsbereich von Windows nicht.
+        if (!_host.Preview) _appBar.Reserve(Config.Edge, Placement.ReservedThickness(Config), MonitorBox); // Die Vorschau verändert den Arbeitsbereich von Windows nicht.
         double length = 0;
         if (Config.FitToContent || Config.Edge == DockEdge.Free)
         {
@@ -336,50 +300,6 @@ public sealed class TaskbarWindow : Window
         _host.Motion.PublishSoon();
     }
 
-    /// <summary>Meldet die Leiste als AppBar an. Dadurch lassen maximierte Fenster den Platz frei, genau wie bei der originalen Leiste.</summary>
-    private void ApplyReservation()
-    {
-        var thickness = Placement.ReservedThickness(Config);
-        if (!_registered)
-        {
-            var add = Data();
-            add.uCallbackMessage = AppBarMessage;
-            _registered = Native.SHAppBarMessage(Native.ABM_NEW, ref add) != 0;
-            if (!_registered) { Log.Warn("AppBar-Anmeldung wurde abgelehnt."); return; }
-        }
-        if (Math.Abs(thickness - _reserved) < 0.1 && Config.Edge == _reservedEdge) return;
-        if (_reserved > 0 && thickness <= 0)
-        {
-            Unregister(); // Reservierung aufheben und nur für Vollbild-Meldungen neu anmelden.
-            ApplyReservation();
-            return;
-        }
-        (_reserved, _reservedEdge) = (thickness, Config.Edge);
-        if (thickness <= 0) return;
-        var px = (int)Math.Round(thickness * Monitor.Scale);
-        var m = Monitor.Bounds;
-        var data = Data();
-        data.uEdge = Config.Edge switch { DockEdge.Left => 0u, DockEdge.Top => 1u, DockEdge.Right => 2u, _ => 3u };
-        data.rc = Config.Edge switch
-        {
-            DockEdge.Left => new RECT(m.Left, m.Top, m.Left + px, m.Bottom),
-            DockEdge.Top => new RECT(m.Left, m.Top, m.Right, m.Top + px),
-            DockEdge.Right => new RECT(m.Right - px, m.Top, m.Right, m.Bottom),
-            _ => new RECT(m.Left, m.Bottom - px, m.Right, m.Bottom),
-        };
-        Native.SHAppBarMessage(Native.ABM_SETPOS, ref data);
-    }
-
-    private APPBARDATA Data() => new() { cbSize = Marshal.SizeOf<APPBARDATA>(), hWnd = Handle };
-
-    private void Unregister()
-    {
-        if (!_registered) return;
-        var data = Data();
-        Native.SHAppBarMessage(Native.ABM_REMOVE, ref data);
-        (_registered, _reserved) = (false, -1);
-    }
-
     private async void LoadBackdrop()
     {
         var frame = await _host.Wallpaper.GetAsync(Monitor);
@@ -388,7 +308,7 @@ public sealed class TaskbarWindow : Window
         UpdateBackdrop();
     }
 
-    private void UpdateBackdrop() => _glass.SetBackdrop(_frame, new Rect(0, 0, MonitorBox.Width, MonitorBox.Height), new Point(Outer.X, Outer.Y));
+    private void UpdateBackdrop() => _glass.SetBackdrop(_frame, new Rect(0, 0, Monitor.WidthDip, Monitor.HeightDip), new Point(Outer.X, Outer.Y));
 
     private void BeginMove(object sender, MouseButtonEventArgs e)
     {
@@ -403,7 +323,7 @@ public sealed class TaskbarWindow : Window
     {
         if (!_movingBar || !Native.GetCursorPos(out var p)) return;
         Config.FreeX = Math.Clamp((p.X - Monitor.Bounds.Left) / Monitor.Scale - _dragStart.X, 0, MonitorBox.Width - _box.Width);
-        Config.FreeY = Math.Clamp((p.Y - Monitor.Bounds.Top) / Monitor.Scale - _dragStart.Y, 0, MonitorBox.Height - _box.Height);
+        Config.FreeY = Math.Clamp((p.Y - Monitor.Bounds.Top) / Monitor.Scale - _dragStart.Y - MonitorBox.Y, 0, MonitorBox.Height - _box.Height);
         ApplyPosition();
     }
 
@@ -414,6 +334,7 @@ public sealed class TaskbarWindow : Window
 
     public void UpdateItems()
     {
+        if (_top) { _menus?.Update(); return; }
         var items = _host.Bars.Items;
         foreach (var gone in _buttons.Keys.Where(k => items.All(i => i.Key != k)).ToList())
         {
@@ -441,7 +362,7 @@ public sealed class TaskbarWindow : Window
     /// <summary>Lage aller Symbole in Bildschirmpunkten. Null, solange die Leiste nicht steht oder im Vollbild verborgen ist.</summary>
     public WindowMotionService.BarMap? CreateMap()
     {
-        if (_closing || !IsLoaded || !IsVisible || _box.Width <= 0) return null;
+        if (_top || _closing || !IsLoaded || !IsVisible || _box.Width <= 0) return null;
         // Eine automatisch ausgeblendete Leiste liegt hinter der Bildschirmkante. Dorthin geht dann auch die Bewegung.
         var away = new Vector();
         if (_hidden) { var (property, distance) = Offset(); away = property == TranslateTransform.XProperty ? new(distance, 0) : new(0, distance); }
@@ -480,13 +401,14 @@ public sealed class TaskbarWindow : Window
     public void UpdateStates()
     {
         foreach (var button in _buttons.Values) button.UpdateState();
-        CheckFullscreen();
+        _menus?.Update();
+        _appBar.CheckFullscreen();
     }
 
     public void UpdateTray()
     {
         _tray.Children.Clear();
-        if (!Config.ShowTray || _host.Tray is not { } tray) return;
+        if (!HasStatus || !Config.ShowTray || _host.Tray is not { } tray) return;
         var icons = tray.Snapshot();
         const int visible = 5;
         if (icons.Count > visible)
@@ -528,7 +450,7 @@ public sealed class TaskbarWindow : Window
     private void OnTick()
     {
         UpdateClock();
-        CheckFullscreen();
+        _appBar.CheckFullscreen();
     }
 
     private void UpdateClock()
@@ -630,8 +552,8 @@ public sealed class TaskbarWindow : Window
         if (!Native.GetCursorPos(out var p) || Config.Edge == DockEdge.Free) return;
         var x = (p.X - Monitor.Bounds.Left) / Monitor.Scale;
         var y = (p.Y - Monitor.Bounds.Top) / Monitor.Scale;
-        var inside = x >= 0 && y >= 0 && x <= MonitorBox.Width && y <= MonitorBox.Height;
-        var atEdge = inside && Config.Edge switch { DockEdge.Top => y < 2, DockEdge.Left => x < 2, DockEdge.Right => x > MonitorBox.Width - 3, _ => y > MonitorBox.Height - 3 };
+        var inside = x >= 0 && y >= 0 && x <= Monitor.WidthDip && y <= Monitor.HeightDip;
+        var atEdge = inside && Config.Edge switch { DockEdge.Top => y < MonitorBox.Y + 2, DockEdge.Left => x < 2, DockEdge.Right => x > Monitor.WidthDip - 3, _ => y > Monitor.HeightDip - 3 };
         var pad = Config.Margin + 6;
         var over = x >= _box.X - pad && x <= _box.Right + pad && y >= _box.Y - pad && y <= _box.Bottom + pad;
         if (_hidden) { if (atEdge && !_fullscreen) Reveal(); return; }
@@ -652,13 +574,6 @@ public sealed class TaskbarWindow : Window
         _outsideSince = 0;
         Anim.To(_slide, TranslateTransform.XProperty, 0, 260);
         Anim.To(_slide, TranslateTransform.YProperty, 0, 260);
-    }
-
-    private void CheckFullscreen()
-    {
-        var hwnd = Native.GetForegroundWindow();
-        Native.GetWindowThreadProcessId(hwnd, out var pid);
-        SetFullscreen(pid != Environment.ProcessId && Native.MonitorFromWindow(hwnd, 2) == Monitor.Handle && WindowActions.IsFullscreen(hwnd, Monitor.Bounds));
     }
 
     /// <summary>Bei Spielen und Vollbildvideos verschwindet die Leiste ganz.</summary>
@@ -684,7 +599,7 @@ public sealed class TaskbarWindow : Window
         _autoHide.Stop();
         _status.Stop();
         _flyout?.Close();
-        Unregister();
+        _appBar.Remove();
         Close();
     }
 }

@@ -8,7 +8,7 @@ public sealed partial class SettingsPages
     private UIElement Services()
     {
         const SettingsSection none = SettingsSection.None;
-        var form = new Form().Title("Dienste", "Woher Widgets ihre Inhalte bekommen und was dabei deinen PC verlässt.");
+        var form = new Form().Title("Dienste", "Woher Widgets ihre Inhalte bekommen und was dabei deinen " + Os.Machine + " verlässt.");
 
         form.Group("Timer");
         form.Choice("Alarmton", null, AlarmTones.All, () => S.Timers.Tone, v => { Set<string>(none, (s, t) => s.Timers.Tone = t)(v); host.Timers.Play(v); });
@@ -52,6 +52,7 @@ public sealed partial class SettingsPages
         SteamSection(form);
         form.Root.Children.Add(DiscordSection());
 
+#if !MAC
         form.Group("Website-Widgets");
         form.Info(WebService.RuntimeVersion is { } version
             ? $"Webseiten laufen in Microsoft WebView2 ({version}) mit eigenem Profil: getrennt von deinem Browser, ohne Zugriff auf Kamera, Mikrofon, Standort oder VortexUI. Anmeldungen speichert die Engine lokal in diesem Profil, VortexUI liest sie nie aus."
@@ -65,15 +66,15 @@ public sealed partial class SettingsPages
             if (!await host.Web.ClearAsync()) VxDialog.Info("Nicht vollständig gelöscht", "Einige Dateien sind noch in Benutzung. Nach einem Neustart von VortexUI klappt es.");
             Measure();
         }, "DangerButton")));
+#endif
 
         form.Group("Verbindungen ins Internet").Info(
-            "VortexUI verbindet sich nur für Funktionen, die du einrichtest:\n" +
+            "Von selbst fragt VortexUI nur bei der Release-Quelle nach Updates, abschaltbar unter „Updates“. Alles andere kommt erst dazu, wenn du es einrichtest:\n" +
             "•  Wetter: open-meteo.com, sobald ein Ort gewählt ist\n" +
             "•  Lyrics: lrclib.net, wenn „Online suchen“ an ist\n" +
-            "•  Website-Widgets und Videos: genau die Adressen, die du einträgst\n" +
+            Os.Pick("•  Website-Widgets und Videos: die Adressen, die du einträgst, und Microsoft für die Sicherheitsprüfung mit SmartScreen\n", "•  Webseiten-Symbole: die Adressen, die du als Verknüpfung einträgst\n") +
             "•  Discord: discord.com zum Anmelden und cdn.discordapp.com für Profilbilder, wenn du das Discord-Widget verbindest\n" +
-            "•  Updates: die Release-Quelle unter „Updates & Versionen“\n" +
-            "Es gibt keine Nutzungsstatistik und kein Konto.");
+            "Jeder dieser Dienste sieht dabei deine IP-Adresse. Es gibt keine Nutzungsstatistik und kein Konto.");
         return form.Root;
     }
 
@@ -82,7 +83,7 @@ public sealed partial class SettingsPages
     private void SteamSection(Form form)
     {
         form.Group("Steam");
-        if (SteamService.FindRoot() is null) { form.Info("Steam ist auf diesem PC nicht installiert. Die Gaming-Widgets zeigen dann einen Hinweis."); return; }
+        if (SteamInstall.Root() is null) { form.Info($"Steam ist auf diesem {Os.Machine} nicht installiert. Die Gaming-Widgets zeigen dann einen Hinweis."); return; }
         var data = host.Steam.Data;
         if (data is null && !_askedSteam)
         {
@@ -94,7 +95,7 @@ public sealed partial class SettingsPages
         form.Row("Steam gefunden", data is null ? "Daten werden gelesen …" : $"{data.Games.Count} Spiele, {data.Games.Count(g => g.Installed)} davon installiert", Ui.Button("Neu einlesen", host.Steam.Refresh));
         if (data?.Accounts.Count > 1)
             form.Choice("Konto", "Wessen Spielzeiten die Widgets zeigen", [("", "Zuletzt angemeldetes"), .. data.Accounts.Select(a => (a.SteamId, a.PersonaName))], () => S.Steam.Account, host.Steam.SelectAccount);
-        form.Info("VortexUI liest nur Dateien, die Steam auf diesem PC ablegt: Spiele, Spielzeiten, Erfolge und Cover. Zugangsdaten werden weder abgefragt noch gelesen, und nichts davon verlässt deinen PC. Gezählt werden Spiele, die hier installiert sind oder schon gespielt wurden.");
+        form.Info($"VortexUI liest nur Dateien, die Steam auf diesem {Os.Machine} ablegt: Spiele, Spielzeiten, Erfolge und Cover. Zugangsdaten werden weder abgefragt noch gelesen, und nichts davon verlässt deinen {Os.Machine}. Gezählt werden Spiele, die hier installiert sind oder schon gespielt wurden.");
     }
 
     /// <summary>Folgt dem Dienst, weil Verbinden und Trennen etwas dauern und auch über das Widget gehen.</summary>
@@ -131,7 +132,7 @@ public sealed partial class SettingsPages
                     "4.  Die „Application ID“ kopieren und hier einfügen",
                 ], "Developer Portal öffnen")) Launcher.Open("https://discord.com/developers/applications", "Discord Developer Portal");
             });
-            form.Info("VortexUI spricht mit Discord nur über dessen offizielle lokale Schnittstelle. Ohne Verbindung zeigt das Widget, ob Discord dein Mikrofon benutzt, und regelt die Lautstärke über Windows. Discord setzt Stummschaltungen zurück, die eine verbundene Anwendung gesetzt hat, sobald diese sich trennt.");
+            form.Info("VortexUI spricht mit Discord nur über dessen offizielle lokale Schnittstelle. " + Os.Pick("Ohne Verbindung zeigt das Widget, ob Discord dein Mikrofon benutzt, und regelt die Lautstärke über Windows.", "Ohne Verbindung zeigt das Widget nur, ob Discord läuft.") + " Discord setzt Stummschaltungen zurück, die eine verbundene Anwendung gesetzt hat, sobald diese sich trennt.");
             panel.Children.Clear();
             panel.Children.Add(form.Root);
         }

@@ -41,14 +41,14 @@ public sealed class StartMenuWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.Manual;
         _glass.RenderTransform = new TransformGroup { Children = { _zoom, _move } };
-        _glass.RenderTransformOrigin = new Point(0.5, 0.5);
+        _glass.RenderTransformOrigin = Paint.Origin(0.5, 0.5);
         _glass.Opacity = 0;
         Content = _glass;
         _pages = new StartMenuPages(host, this);
         Build();
         Deactivated += (_, _) => { if (IsOpen) Hide(true); };
-        PreviewKeyDown += OnKey;
-        PreviewTextInput += (_, e) => { if (!_search.IsKeyboardFocused && e.Text.Length > 0 && !char.IsControl(e.Text[0])) { _search.Focus(); _search.AppendText(e.Text); _search.CaretIndex = _search.Text.Length; e.Handled = true; } };
+        this.PreviewKeyDown += OnKey;
+        this.PreviewTextInput += (_, e) => { if (!_search.IsKeyboardFocused && e.Text.Length > 0 && !char.IsControl(e.Text[0])) { _search.Focus(); _search.AppendText(e.Text); _search.CaretIndex = _search.Text.Length; e.Handled = true; } };
         _search.TextChanged += (_, _) => { _searchDelay.Stop(); _searchDelay.Start(); };
         _searchDelay.Tick += (_, _) => { _searchDelay.Stop(); RunSearch(); };
         AppCatalog.Updated += OnCatalog;
@@ -142,7 +142,7 @@ public sealed class StartMenuWindow : Window
     {
         var name = UserInfo.DisplayName;
         var avatar = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17) };
-        if (UserInfo.Picture is { } picture) avatar.Background = new ImageBrush(picture) { Stretch = Stretch.UniformToFill };
+        if (UserInfo.PicturePath is { } file && IconService.LoadFile(file, 96) is { } picture) avatar.Background = Paint.Picture(picture);
         else { avatar.Res(Border.BackgroundProperty, "AccentGradient"); var initial = Ui.Text(name[..1].ToUpperInvariant(), 15, weight: FontWeights.SemiBold); initial.HorizontalAlignment = HorizontalAlignment.Center; avatar.Child = initial; }
         var user = Ui.Button(Ui.Row(10, avatar, new TextBlock { Text = name, MaxWidth = 76, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }), () => Launch(() => Launcher.Open("ms-settings:yourinfo")), "GhostButton", "Benutzerkonto");
         user.Padding = new Thickness(6, 5, 6, 5);
@@ -150,31 +150,11 @@ public sealed class StartMenuWindow : Window
         user.HorizontalContentAlignment = HorizontalAlignment.Left;
         var power = Ui.Icon("\uE7E8", () => { }, "Ein/Aus", 17, 40);
         power.Focusable = false;
-        power.Click += (_, _) => { var menu = PowerMenu(); Ui.OpenMenu(menu, power, System.Windows.Controls.Primitives.PlacementMode.Top); };
+        power.Click += (_, _) => { var menu = new ContextMenu(); BarMenus.AddPower(_host, menu); Ui.OpenMenu(menu, power, System.Windows.Controls.Primitives.PlacementMode.Top); };
         var row = new DockPanel();
         row.Children.Add(power.Dock(Dock.Right));
         row.Children.Add(user);
         return row;
-    }
-
-    private ContextMenu PowerMenu()
-    {
-        var menu = new ContextMenu();
-        void Add(string name, string glyph, Action action, string? question = null) => menu.Items.Add(Ui.MenuItem(name, glyph, () =>
-        {
-            Hide(true);
-            if (question is null || VxDialog.Confirm(name + "?", question, name, danger: true)) action();
-        }));
-        Add("Sperren", "\uE72E", Power.Lock);
-        if (Power.CanSleep) Add("Energie sparen", "\uE708", Power.Sleep);
-        if (Power.CanHibernate) Add("Ruhezustand", "\uE823", Power.Hibernate);
-        menu.Items.Add(new Separator());
-        Add("Abmelden", "\uF3B1", Power.SignOut, "Alle offenen Programme werden geschlossen. Nicht gespeicherte Arbeit geht verloren.");
-        Add("Neu starten", "\uE777", Power.Restart, "Alle offenen Programme werden geschlossen. Nicht gespeicherte Arbeit geht verloren.");
-        Add("Herunterfahren", "\uE7E8", Power.ShutDown, "Alle offenen Programme werden geschlossen. Nicht gespeicherte Arbeit geht verloren.");
-        menu.Items.Add(new Separator());
-        Add("VortexUI beenden", "\uE8BB", _host.Exit);
-        return menu;
     }
 
     // ---------------------------------------------------------------- Seiten und Suche
@@ -220,7 +200,7 @@ public sealed class StartMenuWindow : Window
                 break;
             case Key.Enter when _search.Text.Length > 0:
                 if (_searchDelay.IsEnabled) { _searchDelay.Stop(); RunSearch(); } // Schnelles Tippen und sofort Eingabe.
-                _pages.OpenSelection(asAdmin: Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift));
+                _pages.OpenSelection(asAdmin: Keyboard.Modifiers == (Ui.Command | ModifierKeys.Shift));
                 e.Handled = true;
                 break;
         }
@@ -255,7 +235,7 @@ public sealed class StartMenuWindow : Window
     private void Position()
     {
         if (_monitor is null) return;
-        var monitor = new Box(0, 0, _monitor.WidthDip, _monitor.HeightDip);
+        var monitor = _host.AreaOf(_monitor);
         var hasBar = _monitor.IsPrimary || _host.Settings.Current.Monitors.TaskbarOnAll;
         var bar = _host.Settings.Current.Taskbar;
         var area = hasBar ? Placement.FreeArea(bar, monitor) : monitor;
@@ -321,9 +301,8 @@ public sealed class StartMenuWindow : Window
 
     private void Drag(object sender, MouseEventArgs e)
     {
-        if (!_dragging || _monitor is null || !Native.GetCursorPos(out var p)) return;
-        Config.FreeX = (p.X - _monitor.Bounds.Left) / _monitor.Scale - _dragStart.X;
-        Config.FreeY = (p.Y - _monitor.Bounds.Top) / _monitor.Scale - _dragStart.Y;
+        if (!_dragging || _monitor?.Cursor() is not { } p) return;
+        (Config.FreeX, Config.FreeY) = (p.X - _dragStart.X, p.Y - _dragStart.Y);
         Position();
     }
 

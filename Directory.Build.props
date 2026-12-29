@@ -3,10 +3,10 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
     <Product>VortexUI</Product>
     <Company>VortexUI</Company>
-    <Copyright>VortexUI</Copyright>
+    <Copyright>© 2026 nomsko111-crypto, Änderungen © 2026 Leedy-Client, GPLv3</Copyright>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
     <InvariantGlobalization>false</InvariantGlobalization>
     <Deterministic>true</Deterministic>

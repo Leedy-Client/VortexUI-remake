@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 
 namespace VortexUI.App;
@@ -21,7 +22,7 @@ public sealed class BrandService(VortexHost host)
         get
         {
             if (_catalog is not null) return _catalog;
-            try { _catalog = JsonSerializer.Deserialize<List<BrandIcon>>(File.ReadAllText(Path.Combine(CatalogFolder, "symbole.json")), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+            try { _catalog = JsonSerializer.Deserialize<List<BrandIcon>>(File.ReadAllText(Path.Combine(CatalogFolder, "symbole.json")), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })?.FindAll(i => File.Exists(Path.Combine(CatalogFolder, i.File))); }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { Log.Error("Symbolkatalog", ex); }
             return _catalog ??= [];
         }
@@ -120,7 +121,7 @@ public sealed class BrandService(VortexHost host)
         FrameworkElement element;
         if (color is { } tint && source is not null)
         {
-            var mask = new ImageBrush(source) { Stretch = Stretch.Uniform };
+            var mask = Paint.Picture(source, Stretch.Uniform);
             RenderOptions.SetBitmapScalingMode(mask, BitmapScalingMode.HighQuality);
             element = new Border { Background = ThemeService.Solid(tint), OpacityMask = mask };
         }
@@ -133,6 +134,6 @@ public sealed class BrandService(VortexHost host)
         var glow = host.Settings.Current.Theme.Glow;
         if (!brand.Glow || glow <= 0) return element;
         // Der Schein liegt auf einem eigenen Element, sonst würde ihn die Farbmaske mit abschneiden.
-        return new Grid { Width = size, Height = size, IsHitTestVisible = false, Children = { element }, Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = color ?? host.Theme.Accent, BlurRadius = size * 0.55, ShadowDepth = 0, Opacity = 0.85 * glow } };
+        return new Grid { Width = size, Height = size, IsHitTestVisible = false, Children = { element }, Effect = new DropShadowEffect { Color = color ?? host.Theme.Accent, BlurRadius = size * 0.55, ShadowDepth = 0, Opacity = 0.85 * glow } };
     }
 }

@@ -53,6 +53,16 @@
         </Setter>
     </Style>
 
+    <!-- Nur der Inhalt, für Symbole im Dock. Die Rückmeldung zeichnet das Dock selbst. -->
+    <Style x:Key="BareButton" TargetType="Button">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter /></Border></ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="CardButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
         <Setter Property="Background" Value="{DynamicResource CardBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeBrush}" />

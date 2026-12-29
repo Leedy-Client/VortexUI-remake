@@ -14,8 +14,10 @@
   .\build.ps1                      eigenständige EXE mit Begleitdateien, .NET muss auf dem Zielrechner nicht installiert sein
   .\build.ps1 -FrameworkDependent  kleine EXE, benötigt die .NET 10 Desktop Runtime
   .\build.ps1 -SkipTests           ohne Tests
+  .\build.ps1 -Mac x64,arm64       Programmpakete für den Mac ab macOS 11, Intel und Apple-Chips: dist\VortexUI-Mac-Intel.zip, dist\VortexUI-Mac-Apple-Chip.zip.
+                                   Geht auch unter macOS mit PowerShell 7. -Release baut sie von selbst mit.
 #>
-param([switch]$Installer, [switch]$SingleFile, [switch]$FrameworkDependent, [switch]$SkipTests, [string]$Release, [string]$KeyFile, [string]$DiscordClientId, [string]$UpdateSource = 'https://github.com/Leedy-Client/VortexUI-remake/releases/latest/download/')
+param([switch]$Installer, [switch]$SingleFile, [switch]$FrameworkDependent, [switch]$SkipTests, [ValidateSet('x64', 'arm64')][string[]]$Mac, [string]$Release, [string]$KeyFile, [string]$DiscordClientId, [string]$UpdateSource = 'https://github.com/Leedy-Client/VortexUI-remake/releases/latest/download/')
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -30,13 +32,30 @@ function Invoke-Dotnet {
 if ($Release) {
     if (-not $KeyFile -or -not (Test-Path $KeyFile)) { throw 'Zum Signieren fehlt der private Schlüssel: -KeyFile <Pfad zu release-privat.pem>' }
     $Installer = $true
-    $version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+    $Mac = 'x64', 'arm64'
 }
+$version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 if ($UpdateSource -and $UpdateSource -notmatch '^https://') { throw 'Die Release-Quelle muss mit https:// beginnen.' }
 
 if ($DiscordClientId -and $DiscordClientId -notmatch '^\d{17,20}$') { throw 'Die Discord-Anwendungs-ID besteht aus 17 bis 20 Ziffern.' }
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw 'Das .NET SDK 10 wurde nicht gefunden: https://dotnet.microsoft.com/download' }
+
+$packages = @()
+if ($Mac) {
+    if (-not $SkipTests) { Invoke-Dotnet run --project (Join-Path $root 'tests/VortexUI.Mac.Tests') -c Release }
+    foreach ($cpu in $Mac) {
+        $temp = Join-Path $root "dist/mac-$cpu"
+        if (Test-Path $temp) { Remove-Item $temp -Recurse -Force }
+        Invoke-Dotnet publish (Join-Path $root 'src/VortexUI.Mac/VortexUI.Mac.csproj') -c Release -r "osx-$cpu" --self-contained -o $temp -p:PublishSingleFile=true -p:PublishReadyToRun=true "-p:VortexUpdateSource=$UpdateSource" "-p:VortexDiscordClientId=$DiscordClientId" -p:DebugType=none -v minimal
+        Get-ChildItem $temp -Recurse -File -Filter *.pdb | Remove-Item -Force
+        $package = Join-Path $root "dist/VortexUI-Mac-$(@{ x64 = 'Intel'; arm64 = 'Apple-Chip' }[$cpu]).zip"
+        Invoke-Dotnet run --project (Join-Path $root 'tools/MacGen') -c Release -- $temp (Join-Path $root 'src/VortexUI.Mac/Assets/Mac/VortexUI.icns') $version $package
+        Remove-Item $temp -Recurse -Force
+        $packages += $package
+    }
+    if (-not $Release) { return }
+}
 
 $running = Get-Process VortexUI, VortexGuard -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dist\*" }
 if ($running) { throw 'VortexUI läuft noch aus dem Zielordner. Bitte zuerst beenden.' }
@@ -61,7 +80,7 @@ if ($SingleFile -or $Installer) {
     }
     if ($Release) {
         $app = Join-Path $root 'src\VortexUI.App'
-        Invoke-Dotnet run --project (Join-Path $root 'tools\ReleaseGen') -c Release -- add $Release $KeyFile (Join-Path $app 'update-schluessel.pem') (Join-Path $app 'versionen.json') $version $exe (Join-Path $root 'dist\VortexUI Setup.msi')
+        Invoke-Dotnet run --project (Join-Path $root 'tools\ReleaseGen') -c Release -- add $Release $KeyFile (Join-Path $app 'update-schluessel.pem') (Join-Path $app 'versionen.json') $version $exe (Join-Path $root 'dist\VortexUI Setup.msi') @packages
     }
     return
 }
@@ -72,7 +91,7 @@ foreach ($project in 'VortexUI.Guard', 'VortexUI.App') {
 }
 Copy-Item (Join-Path $root 'Windows-Taskleiste wiederherstellen.cmd') $dist
 
-foreach ($file in 'VortexUI.exe', 'VortexGuard.exe', 'Assets\Wallpapers\mondnacht.jpg') {
+foreach ($file in 'VortexUI.exe', 'VortexGuard.exe', 'Assets\Wallpapers\mondnacht.jpg', 'Assets\Legal\LICENSE.txt', 'Assets\Legal\THIRD-PARTY-NOTICES.txt') {
     if (-not (Test-Path (Join-Path $dist $file))) { throw "Im Ergebnis fehlt $file." }
 }
 $size = (Get-ChildItem $dist -Recurse -File | Measure-Object Length -Sum).Sum / 1MB

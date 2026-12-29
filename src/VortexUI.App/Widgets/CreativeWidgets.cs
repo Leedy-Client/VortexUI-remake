@@ -34,8 +34,8 @@ public sealed class ImageWidget : Widget
         _frame.Child = _stage;
         Children.Add(_frame);
         Children.Add(_caption);
-        AllowDrop = true;
-        Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) Choose(files[0]); };
+        this.AllowDrop = true;
+        this.Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) Choose(files[0]); };
         SizeChanged += (_, _) => Shapes();
         _timer.Tick += (_, _) => Step(1);
         ShowEmpty();
@@ -97,7 +97,7 @@ public sealed class ImageWidget : Widget
     private void Problem(string text)
     {
         _front.Background = _back.Background = null;
-        ToolTip = Source;
+        this.ToolTip = Source;
         if (_empty is not null) Children.Remove(_empty);
         var message = Ui.Text(text, 13, "TextDimBrush");
         (message.HorizontalAlignment, message.TextWrapping) = (HorizontalAlignment.Center, TextWrapping.Wrap);
@@ -123,10 +123,10 @@ public sealed class ImageWidget : Widget
         var image = await Task.Run(() => CustomWidgetStore.LoadOriented(file, pixels));
         if (request != _request) return;
         if (image is null) { if (_files.Count > 1) { _files.Remove(file); _index = -1; Step(1); } else Problem("Das Bild lässt sich nicht öffnen"); return; }
-        ToolTip = null;
+        this.ToolTip = null;
         if (_empty is not null) { Children.Remove(_empty); _empty = null; }
         _back.Background = _front.Background;
-        var brush = new ImageBrush(image) { Stretch = Option("fit", "fill") == "fill" || Shape == "circle" ? Stretch.UniformToFill : Stretch.Uniform };
+        var brush = Paint.Picture(image, Option("fit", "fill") == "fill" || Shape == "circle" ? Stretch.UniformToFill : Stretch.Uniform);
         RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
         _front.Background = brush;
         Anim.To(_front, OpacityProperty, 1, 900, from: 0, done: () => { if (request == _request) _back.Background = null; });
@@ -183,7 +183,7 @@ public sealed class TextWidget : Widget
         Background = Brushes.Transparent;
         Margin = new Thickness(14, 8, 14, 8);
         Children.Add(_text);
-        MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) { Host.Configure(); e.Handled = true; } };
+        this.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) { Host.Configure(); e.Handled = true; } };
         SizeChanged += (_, _) => Fit();
         Apply();
     }
@@ -286,15 +286,13 @@ public sealed class DecorationWidget : Widget
         Move();
     }
 
-    /// <summary>Laterne und Blüte pendeln sanft um den Aufhängepunkt. 24 Bilder je Sekunde genügen und schonen die Grafikkarte.</summary>
+    /// <summary>Laterne und Blüte pendeln sanft um den Aufhängepunkt.</summary>
     private void Move()
     {
         _turn.BeginAnimation(RotateTransform.AngleProperty, null);
         if (Motif is not ("lantern" or "blossom") || !Flag("move", false) || Covered || !Anim.Enabled || !IsLoaded) return;
-        _art.RenderTransformOrigin = Motif == "lantern" ? new Point(0.5, 0) : new Point(0.5, 0.5);
-        var swing = new DoubleAnimation(-3.5, 3.5, TimeSpan.FromSeconds(3.4)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
-        Timeline.SetDesiredFrameRate(swing, 24);
-        _turn.BeginAnimation(RotateTransform.AngleProperty, swing);
+        _art.RenderTransformOrigin = Paint.Origin(0.5, Motif == "lantern" ? 0 : 0.5);
+        Paint.Swing(_turn, 3.5, 3.4);
     }
 
     public override void BuildConfig(Form form)
@@ -309,7 +307,7 @@ public sealed class DecorationWidget : Widget
     }
 }
 
-public sealed class DecorationArt : FrameworkElement
+public sealed class DecorationArt : Drawn
 {
     private static readonly Color Sakura = Color.FromRgb(0xFF, 0xA9, 0xCF), Red = Color.FromRgb(0xE2, 0x3D, 0x54), Paper = Color.FromRgb(0xFF, 0xC4, 0x74);
     private string _motif = "enso";
@@ -326,7 +324,7 @@ public sealed class DecorationArt : FrameworkElement
         // Quadratische Motive zeichnen in einem Feld von 100 × 100, das hier mittig eingepasst wird.
         void Square(Action draw)
         {
-            dc.PushTransform(new MatrixTransform(s / 100, 0, 0, s / 100, (w - s) / 2, (h - s) / 2));
+            dc.PushTransform(Paint.Matrix(s / 100, 0, 0, s / 100, (w - s) / 2, (h - s) / 2));
             draw();
             dc.Pop();
         }
@@ -371,7 +369,7 @@ public sealed class DecorationArt : FrameworkElement
         var color = _tone ?? Color.FromRgb(0xF1, 0xEC, 0xFA);
         var center = new Point(50, 50);
         const double r = 38;
-        var glow = new RadialGradientBrush(ThemeService.WithAlpha(color, 0x46), ThemeService.WithAlpha(color, 0)) { GradientOrigin = new Point(0.5, 0.5) };
+        var glow = Paint.Radial(ThemeService.WithAlpha(color, 0x46), ThemeService.WithAlpha(color, 0));
         dc.DrawEllipse(glow, null, center, 50, 50);
         dc.DrawEllipse(Solid(ThemeService.Mix(color, Color.FromRgb(0x16, 0x0E, 0x2B), 0.86), 0xE0), new Pen(Solid(color, 0x30), 0.5), center, r, r);
         // Lichtgrenze: ein Halbkreis am Rand, eine halbe Ellipse als Rückweg.
@@ -386,10 +384,10 @@ public sealed class DecorationArt : FrameworkElement
             g.ArcTo(new Point(50, 50 - r), new Size(Math.Max(0.01, r * Math.Abs(across)), r), 0, false, (across > 0) == waxing ? SweepDirection.Counterclockwise : SweepDirection.Clockwise, true, false);
         }
         lit.Freeze();
-        dc.DrawGeometry(new RadialGradientBrush(ThemeService.Mix(color, Colors.White, 0.5), ThemeService.Mix(color, Color.FromRgb(0x6C, 0x5C, 0x94), 0.28)) { GradientOrigin = new Point(0.42, 0.36), RadiusX = 0.7, RadiusY = 0.7 }, null, lit);
+        dc.DrawGeometry(Paint.Radial(ThemeService.Mix(color, Colors.White, 0.5), ThemeService.Mix(color, Color.FromRgb(0x6C, 0x5C, 0x94), 0.28), new Point(0.42, 0.36), 0.7), null, lit);
         dc.PushClip(lit);
         foreach (var (x, y, rx, ry, a) in new[] { (39.0, 38.0, 11.0, 9.0, 0x30), (55, 34, 8, 6, 0x2A), (60, 48, 9, 8, 0x22), (36, 56, 7, 10, 0x26), (52, 66, 6, 4, 0x20), (66, 62, 4, 4, 0x1C), (46, 24, 4, 3, 0x1C) })
-            dc.DrawEllipse(new RadialGradientBrush(Color.FromArgb((byte)(a * 2), 0x5A, 0x4A, 0x86), Color.FromArgb(0, 0x5A, 0x4A, 0x86)), null, new Point(x, y), rx * 1.4, ry * 1.4);
+            dc.DrawEllipse(Paint.Radial(Color.FromArgb((byte)(a * 2), 0x5A, 0x4A, 0x86), Color.FromArgb(0, 0x5A, 0x4A, 0x86)), null, new Point(x, y), rx * 1.4, ry * 1.4);
         dc.Pop();
     }
 
@@ -397,10 +395,10 @@ public sealed class DecorationArt : FrameworkElement
     {
         var paper = _tone ?? Paper;
         var dark = Color.FromRgb(0x24, 0x14, 0x22);
-        dc.DrawEllipse(new RadialGradientBrush(ThemeService.WithAlpha(paper, 0x6A), ThemeService.WithAlpha(paper, 0)), null, new Point(50, 50), 50, 48);
+        dc.DrawEllipse(Paint.Radial(ThemeService.WithAlpha(paper, 0x6A), ThemeService.WithAlpha(paper, 0)), null, new Point(50, 50), 50, 48);
         dc.DrawLine(Round(Solid(dark), 0.9), new Point(50, 0), new Point(50, 18));
         var body = Geometry.Parse("M36,22 C22,30 20,42 20,50 C20,58 22,70 36,78 L64,78 C78,70 80,58 80,50 C80,42 78,30 64,22 Z");
-        dc.DrawGeometry(new RadialGradientBrush([new(ThemeService.Mix(paper, Colors.White, 0.75), 0), new(paper, 0.55), new(ThemeService.Mix(paper, Red, 0.55), 1)]) { GradientOrigin = new Point(0.5, 0.55), RadiusX = 0.62, RadiusY = 0.62 }, null, body);
+        dc.DrawGeometry(Paint.Radial([new(ThemeService.Mix(paper, Colors.White, 0.75), 0), new(paper, 0.55), new(ThemeService.Mix(paper, Red, 0.55), 1)], new Point(0.5, 0.55), 0.62), null, body);
         dc.PushClip(body);
         for (var i = 1; i < 8; i++)
         {
@@ -417,13 +415,13 @@ public sealed class DecorationArt : FrameworkElement
     {
         var petal = Geometry.Parse("M0,0 C-0.34,-0.24 -0.5,-0.62 -0.24,-0.95 Q-0.1,-1.02 0,-0.86 Q0.1,-1.02 0.24,-0.95 C0.5,-0.62 0.34,-0.24 0,0 Z");
         var deep = ThemeService.Mix(color, Color.FromRgb(0xD8, 0x3A, 0x86), 0.6);
-        dc.DrawEllipse(new RadialGradientBrush(ThemeService.WithAlpha(color, 0x40), ThemeService.WithAlpha(color, 0)), null, new Point(x, y), r * 1.35, r * 1.35);
+        dc.DrawEllipse(Paint.Radial(ThemeService.WithAlpha(color, 0x40), ThemeService.WithAlpha(color, 0)), null, new Point(x, y), r * 1.35, r * 1.35);
         dc.PushTransform(new TranslateTransform(x, y));
         for (var i = 0; i < 5; i++)
         {
             dc.PushTransform(new RotateTransform(turn + i * 72));
             dc.PushTransform(new ScaleTransform(r, r));
-            dc.DrawGeometry(new LinearGradientBrush(ThemeService.Mix(color, Colors.White, 0.45), deep, 90), new Pen(Solid(Colors.White, 0x50), 0.012), petal);
+            dc.DrawGeometry(Paint.Linear(ThemeService.Mix(color, Colors.White, 0.45), deep, 90), new Pen(Solid(Colors.White, 0x50), 0.012), petal);
             dc.Pop();
             for (var k = -1; k <= 1; k++)
             {
@@ -442,8 +440,8 @@ public sealed class DecorationArt : FrameworkElement
     {
         var color = _tone ?? Red;
         var sun = ThemeService.Mix(_tone ?? _accent, Colors.White, 0.25);
-        dc.DrawEllipse(new LinearGradientBrush(ThemeService.WithAlpha(sun, 0xD8), ThemeService.WithAlpha(sun, 0x18), 90), null, new Point(50, 46), 34, 34);
-        var paint = new LinearGradientBrush(ThemeService.Mix(color, Colors.White, 0.12), ThemeService.Mix(color, Colors.Black, 0.38), 90);
+        dc.DrawEllipse(Paint.Linear(ThemeService.WithAlpha(sun, 0xD8), ThemeService.WithAlpha(sun, 0x18), 90), null, new Point(50, 46), 34, 34);
+        var paint = Paint.Linear(ThemeService.Mix(color, Colors.White, 0.12), ThemeService.Mix(color, Colors.Black, 0.38), 90);
         var black = Solid(Color.FromRgb(0x1C, 0x10, 0x22));
         dc.DrawGeometry(paint, null, Geometry.Parse("F1 M28,34 L34,34 L32.5,92 L25,92 Z M66,34 L72,34 L75,92 L67.5,92 Z M18,44 L82,44 L82,49.5 L18,49.5 Z M47.5,32 L52.5,32 L52.5,45 L47.5,45 Z M10,28 Q50,34 90,28 L89,34 Q50,38.5 11,34 Z"));
         dc.DrawGeometry(black, null, Geometry.Parse("F1 M6,22 Q50,31 94,22 L91.5,28.5 Q50,35 8.5,28.5 Z M23.5,89 L34,89 L34,94 L23.5,94 Z M66,89 L76.5,89 L76.5,94 L66,94 Z"));
@@ -456,7 +454,7 @@ public sealed class DecorationArt : FrameworkElement
         var pen = new Pen(Solid(color, 0xC0), 1.3);
         var fill = Solid(Color.FromRgb(0x14, 0x0A, 0x28), 0x38);
         dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h), 12, 12));
-        dc.PushOpacityMask(new LinearGradientBrush([new(Color.FromArgb(0x10, 0, 0, 0), 0), new(Colors.Black, 1)], 90));
+        dc.PushOpacityMask(Paint.Linear([new(Color.FromArgb(0x10, 0, 0, 0), 0), new(Colors.Black, 1)], 90));
         var rows = (int)Math.Ceiling(h / (r / 2)) + 2;
         for (var row = 0; row <= rows; row++)
             for (var x = row % 2 == 0 ? 0 : r; x <= w + r; x += 2 * r)
@@ -469,7 +467,7 @@ public sealed class DecorationArt : FrameworkElement
     {
         var color = _tone ?? ThemeService.Mix(_accent, Colors.White, 0.3);
         double y = h / 2, m = w / 2, size = Math.Min(h * 0.9, 26);
-        LinearGradientBrush Fade(bool left) => new(left ? ThemeService.WithAlpha(color, 0) : color, left ? color : ThemeService.WithAlpha(color, 0), 0);
+        LinearGradientBrush Fade(bool left) => Paint.Linear(left ? ThemeService.WithAlpha(color, 0) : color, left ? color : ThemeService.WithAlpha(color, 0), 0);
         dc.DrawRectangle(Fade(true), null, new Rect(0, y - 0.8, Math.Max(0, m - size * 0.8), 1.6));
         dc.DrawRectangle(Fade(false), null, new Rect(m + size * 0.8, y - 0.8, Math.Max(0, m - size * 0.8), 1.6));
         Blossom(dc, m, y, size / 2, 0, _tone ?? Sakura);

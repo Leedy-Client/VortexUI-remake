@@ -37,7 +37,7 @@ public sealed class BuilderWindow : Window
         _committed = _widget.Clone(newId: false);
         _saved = isNew ? "" : JsonSerializer.Serialize(_widget);
         Title = "Widget-Builder";
-        Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Assets/vortex.ico"));
+        Icon = AppFiles.WindowIcon;
         (Width, Height, MinWidth, MinHeight) = (Math.Min(1320, SystemParameters.WorkArea.Width - 40), Math.Min(840, SystemParameters.WorkArea.Height - 40), 980, 600);
         (WindowStartupLocation, WindowStyle, Background) = (WindowStartupLocation.CenterScreen, WindowStyle.None, ThemeService.Solid(host.Theme.Panel));
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 52, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0, 0, 0, 1), UseAeroCaptionButtons = false });
@@ -51,8 +51,8 @@ public sealed class BuilderWindow : Window
 
         _canvas = new BuilderCanvas(host, _widget);
         _inspector = new BuilderInspector(host, this);
-        _undoButton = Ui.Icon("\uE7A7", Undo, "Rückgängig (Strg+Z)", 14, 34);
-        _redoButton = Ui.Icon("\uE7A6", Redo, "Wiederholen (Strg+Y)", 14, 34);
+        _undoButton = Ui.Icon("\uE7A7", Undo, $"Rückgängig ({Os.Control}+Z)", 14, 34);
+        _redoButton = Ui.Icon("\uE7A6", Redo, $"Wiederholen ({Os.Control}+Y)", 14, 34);
         Content = Build();
         _canvas.SelectionChanged += () => { RefreshLayers(); _inspector.Show(_widget, [.. _canvas.Selected]); };
         _canvas.Editing += () => _inspector.UpdateNumbers();
@@ -60,7 +60,7 @@ public sealed class BuilderWindow : Window
         _canvas.Activated += _ => _inspector.FocusText();
         _canvas.Dropped += OnDropped;
         _canvas.ZoomChanged += () => _zoom.Text = $"{_canvas.Zoom * 100:0} %";
-        PreviewKeyDown += OnKey;
+        this.PreviewKeyDown += OnKey;
         host.Steam.Acquire(); // Für die Spieleauswahl bei der Aktion "Steam-Spiel starten".
         Closed += (_, _) => { host.Steam.Release(); host.CustomWidgets.RemoveUnusedImages(); };
         RefreshAll();
@@ -81,10 +81,13 @@ public sealed class BuilderWindow : Window
         var right = Ui.Row(4, Live(_undoButton), Live(_redoButton),
             Live(Ui.Icon("\uE71F", () => _canvas.SetZoom(_canvas.Zoom / 1.2), "Kleiner", 13, 34)).With(b => b.Margin = new Thickness(12, 0, 0, 0)), _zoom, Live(Ui.Icon("\uE8A3", () => _canvas.SetZoom(_canvas.Zoom * 1.2), "Größer", 13, 34)),
             Live(Ui.Icon("\uE9A6", () => _canvas.SetZoom(1, automatic: true), "Einpassen", 13, 34)),
-            Live(Ui.Button("Auf den Desktop", PlaceOnDesktop)).With(b => { b.Margin = new Thickness(14, 0, 4, 0); b.Height = 34; b.Padding = new Thickness(14, 0, 14, 0); }), Live(Ui.Button("Speichern", () => Save(), "AccentButton", "Speichern")).With(b => { b.Height = 34; b.Padding = new Thickness(16, 0, 16, 0); }),
-            Live(Ui.Icon("\uE921", () => WindowState = WindowState.Minimized, "Minimieren", 10, 36)).With(b => b.Margin = new Thickness(12, 0, 0, 0)),
-            Live(Ui.Icon("\uE922", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, "Maximieren", 10, 36)),
-            Live(Ui.Icon("\uE8BB", Close, "Schließen", 10, 36)));
+            Live(Ui.Button("Auf den Desktop", PlaceOnDesktop)).With(b => { b.Margin = new Thickness(14, 0, 4, 0); b.Height = 34; b.Padding = new Thickness(14, 0, 14, 0); }), Live(Ui.Button("Speichern", () => Save(), "AccentButton", "Speichern")).With(b => { b.Height = 34; b.Padding = new Thickness(16, 0, 16, 0); }));
+        if (!Os.IsMac)
+        {
+            right.Children.Add(Live(Ui.Icon("\uE921", () => WindowState = WindowState.Minimized, "Minimieren", 10, 36)).With(b => b.Margin = new Thickness(12, 0, 0, 0)));
+            right.Children.Add(Live(Ui.Icon("\uE922", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, "Maximieren", 10, 36)));
+            right.Children.Add(Live(Ui.Icon("\uE8BB", Close, "Schließen", 10, 36)));
+        }
         _zoom.Width = 44;
         _zoom.TextAlignment = TextAlignment.Center;
         right.Margin = new Thickness(0, 0, 8, 0);
@@ -96,7 +99,7 @@ public sealed class BuilderWindow : Window
         var side = new DockPanel { Width = 214, Margin = new Thickness(14, 4, 12, 14) };
         side.Children.Add(Section("Bausteine").Dock(Dock.Top));
         side.Children.Add(palette.Dock(Dock.Top));
-        var tip = Ui.Text("Klicken oder auf die Fläche ziehen. Bilder, Dateien und Links gehen auch direkt aus Explorer und Browser.", 11.5, "TextFaintBrush");
+        var tip = Ui.Text($"Klicken oder auf die Fläche ziehen. Bilder, Dateien und Links gehen auch direkt aus {Os.Files} und Browser.", 11.5, "TextFaintBrush");
         (tip.TextWrapping, tip.Margin) = (TextWrapping.Wrap, new Thickness(2, 8, 0, 4));
         side.Children.Add(tip.Dock(Dock.Top));
         side.Children.Add(Section("Ebenen").Dock(Dock.Top));
@@ -107,8 +110,9 @@ public sealed class BuilderWindow : Window
         var root = new DockPanel();
         root.Children.Add(bar.Dock(Dock.Top));
         root.Children.Add(body);
-        StateChanged += (_, _) => root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
-        return root;
+        // Unter Windows ragt ein maximiertes Fenster sieben Punkte über den Rand. Auf dem Mac liegt oben die Titelzeile von macOS.
+        StateChanged += (_, _) => root.Margin = new Thickness(WindowState == WindowState.Maximized && !Os.IsMac ? 7 : 0);
+        return Os.IsMac ? new Border { Child = root, Padding = new Thickness(0, 24, 0, 0) } : root;
     }
 
     private static TextBlock Section(string name) => Ui.Text(name, 12.5, "TextDimBrush", FontWeights.SemiBold).With(t => t.Margin = new Thickness(2, 8, 0, 8));
@@ -342,17 +346,17 @@ public sealed class BuilderWindow : Window
 
     private void OnKey(object sender, KeyEventArgs e)
     {
-        var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        var ctrl = Keyboard.Modifiers.HasFlag(Ui.Command);
         if (ctrl && e.Key == Key.S) { Rename(); Save(); e.Handled = true; return; }
         if (Keyboard.FocusedElement is TextBox or ComboBox or Slider) return; // Beim Tippen gelten die Tasten dem Eingabefeld.
-        if (ctrl && e.Key == Key.Z) Undo();
-        else if (ctrl && e.Key == Key.Y) Redo();
+        if (ctrl && e.Key == Key.Y || ctrl && e.Key == Key.Z && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) Redo();
+        else if (ctrl && e.Key == Key.Z) Undo();
         else if (ctrl && e.Key == Key.C) _clipboard = [.. _canvas.Selected.Select(x => x.Clone())];
         else if (ctrl && e.Key == Key.X) { _clipboard = [.. _canvas.Selected.Select(x => x.Clone())]; DeleteSelection(); }
         else if (ctrl && e.Key == Key.V) { Paste(_clipboard); _clipboard = [.. _canvas.Selected.Select(x => x.Clone())]; }
         else if (ctrl && e.Key == Key.D) DuplicateSelection();
         else if (ctrl && e.Key == Key.A) _canvas.Select([.. _widget.Elements.Select(x => x.Id)]);
-        else if (e.Key == Key.Delete) DeleteSelection();
+        else if (e.Key is Key.Delete or Key.Back) DeleteSelection();
         else if (e.Key == Key.Escape && _canvas.Selection.Count > 0) _canvas.Select();
         else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && _canvas.Selection.Count > 0)
         {

@@ -152,7 +152,7 @@ public sealed class ProcessesWidget : Widget
 
     protected override void Build()
     {
-        Rows(16, (Ui.Auto, Header("\uE9D9", "Aktivste Programme", Ui.Icon("\uE712", () => SystemLinks.TaskManager.Open(), "Task-Manager öffnen", 14, 30))), (Ui.Star, new Border { Margin = new Thickness(0, 8, 0, 0), Child = _list, ClipToBounds = true }));
+        Rows(16, (Ui.Auto, Header("\uE9D9", "Aktivste Programme", Ui.Icon("\uE712", () => SystemLinks.TaskManager.Open(), $"{Os.TaskManager} öffnen", 14, 30))), (Ui.Star, new Border { Margin = new Thickness(0, 8, 0, 0), Child = _list, ClipToBounds = true }));
         _timer.Tick += (_, _) => Update();
     }
 

@@ -25,7 +25,7 @@ public sealed partial class SettingsPages
                 UpdatePhase.Downloading => $"Version {updates.Available!.Version} wird geladen …",
                 UpdatePhase.Installing => "VortexUI startet gleich neu …",
                 _ when updates.Error.Length > 0 => updates.Error,
-                UpdatePhase.Ready => $"Version {updates.Available!.Version} ist geladen und geprüft." + (S.Updates.AskBeforeInstall ? "" : " Installiert wird sie von selbst, sobald du fünf Minuten nicht am PC bist."),
+                UpdatePhase.Ready => $"Version {updates.Available!.Version} ist geladen und geprüft." + (S.Updates.AskBeforeInstall ? "" : $" Installiert wird sie von selbst, sobald du fünf Minuten nicht am {Os.Machine} bist."),
                 _ when updates.Source.Length == 0 => "Noch keine Release-Quelle eingestellt. Ohne sie kann VortexUI keine neuen Versionen finden.",
                 _ when offered => $"Version {updates.Available!.Version} ist verfügbar." + (updates.DownloadText.Length > 0 ? $" Download: {updates.DownloadText}." : ""),
                 _ when updates.Available is { } skipped => $"Version {skipped.Version} ist verfügbar, wird aber übersprungen.",
@@ -55,13 +55,14 @@ public sealed partial class SettingsPages
                 var row = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
                 void Add(string name, Action click, string style = "CardButton") => row.Children.Add(Ui.Button(name, click, style).With(b => b.Margin = new Thickness(0, 6, 8, 0)));
                 if (updates.HasPackage && updates.Phase is UpdatePhase.Idle or UpdatePhase.Ready) Add(updates.Phase == UpdatePhase.Ready ? "Neu starten und installieren" : "Jetzt aktualisieren", async () => { await updates.UpdateNowAsync(); }, "AccentButton");
+                else if (Os.IsMac) Add("Download-Seite öffnen", async () => { await updates.UpdateNowAsync(); }, "AccentButton");
                 if (updates.Phase is UpdatePhase.Idle or UpdatePhase.Ready) Add("Dieses Update überspringen", () => updates.Skip(release.Version));
                 if (updates.Newer.Count > 1) Add($"Alle Änderungen seit {UpdateService.Current}", () => updates.ShowChanges(updates.Newer));
                 root.Children.Add(row);
                 if (!updates.HasPackage)
                 {
                     var note = Ui.Text(updates.Kind == InstallKind.Folder
-                        ? "Diese Ausgabe besteht aus einem Ordner mit mehreren Dateien und lässt sich nicht selbst austauschen. Lade die neue Version aus der Release-Quelle und ersetze den Ordner."
+                        ? Os.Pick("Diese Ausgabe besteht aus einem Ordner mit mehreren Dateien und lässt sich nicht selbst austauschen. Lade die neue Version aus der Release-Quelle und ersetze den Ordner.", "Lade die neue Fassung, beende VortexUI und ziehe sie in den Ordner „Programme“. Deine Einstellungen bleiben erhalten.")
                         : "Für diese Art der Installation liegt in der Release-Quelle keine Datei.", 12.5, "TextDimBrush");
                     (note.TextWrapping, note.TextTrimming, note.Margin) = (TextWrapping.Wrap, TextTrimming.None, new Thickness(0, 12, 0, 0));
                     root.Children.Add(note);
@@ -80,7 +81,7 @@ public sealed partial class SettingsPages
     private void ChooseSource()
     {
         var updates = host.Updates;
-        var choice = VxDialog.Choose("Release-Quelle", "Woher soll VortexUI neue Versionen beziehen? Möglich ist eine https-Adresse, zum Beispiel ein öffentlicher Release-Bereich, oder ein Ordner auf diesem PC oder im Netzwerk.\n\nInstalliert wird in jedem Fall nur, was mit dem VortexUI-Schlüssel signiert ist.",
+        var choice = VxDialog.Choose("Release-Quelle", $"Woher soll VortexUI neue Versionen beziehen? Möglich ist eine https-Adresse, zum Beispiel ein öffentlicher Release-Bereich, oder ein Ordner auf diesem {Os.Machine} oder im Netzwerk.\n\nInstalliert wird in jedem Fall nur, was mit dem VortexUI-Schlüssel signiert ist.",
             ("Zurücksetzen", "CardButton"), ("Ordner", "CardButton"), ("Adresse", "AccentButton"));
         string? source = null;
         if (choice == 0) source = "";
@@ -131,12 +132,15 @@ public sealed partial class SettingsPages
         form.Choice("Prüfintervall", "Laufend: Neue Versionen kommen bei allen fast gleichzeitig an", [(live, "Laufend, alle 10 Minuten"), ((int)UpdateInterval.EveryStart, "Bei jedem Start"), ((int)UpdateInterval.SixHours, "Alle 6 Stunden"), ((int)UpdateInterval.Daily, "Täglich"), ((int)UpdateInterval.Weekly, "Wöchentlich")],
             () => S.Updates.Live ? live : (int)S.Updates.Interval, v => ChangeUpdates(u => { u.Live = v == live; if (!u.Live) u.Interval = (UpdateInterval)v; }));
         form.Toggle("Benachrichtigungen", "Hinweis unten rechts, sobald es etwas Neues gibt. Während Spielen und Vollbildvideos wartet er.", () => S.Updates.Notify, v => ChangeUpdates(u => u.Notify = v));
+        if (updates.Kind != InstallKind.Folder)
+        {
         form.Toggle("Updates automatisch herunterladen", "Nur laden und prüfen, nicht installieren. In getakteten Netzen pausiert das.", () => S.Updates.AutoDownload, v => ChangeUpdates(u => u.AutoDownload = v));
-        form.Toggle("Vor der Installation nachfragen", "Aus: Geladene Updates werden ohne Rückfrage installiert, sobald du fünf Minuten nicht am PC bist, oder beim nächsten Start", () => S.Updates.AskBeforeInstall, v =>
+        form.Toggle("Vor der Installation nachfragen", $"Aus: Geladene Updates werden ohne Rückfrage installiert, sobald du fünf Minuten nicht am {Os.Machine} bist, oder beim nächsten Start", () => S.Updates.AskBeforeInstall, v =>
         {
             if (v) ChangeUpdates(u => u.AskBeforeInstall = true); else host.Updates.AgreeToAutomatic();
             window.Reload();
         });
+        }
 
         form.Root.Children.Add(HiddenUpdates());
 
@@ -159,11 +163,11 @@ public sealed partial class SettingsPages
         var original = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VortexUI");
         var shared = original.Equals(VortexPaths.Data, StringComparison.OrdinalIgnoreCase);
         form.Group("Import");
-        form.Button("Daten der Originalversion", shared
+        form.Button(Os.Pick("Daten der Originalversion", "Daten von einem Windows-PC"), Os.IsMac ? "Übernimmt Einstellungen, Layouts, Timer, eigene Widgets, Symbole und Liedtexte aus einer Kopie des Ordners %APPDATA%\\VortexUI" : shared
             ? "Auf diesem PC schon übernommen, beide Versionen benutzen denselben Ordner. Von einem anderen PC oder aus einer Kopie kannst du hier importieren."
             : "Übernimmt Einstellungen, Layouts, Timer, eigene Widgets, Symbole, Liedtexte und den Discord-Zugang", "Ordner wählen …", () =>
         {
-            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Datenordner der Originalversion auswählen" };
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Os.Pick("Datenordner der Originalversion auswählen", "Ordner „VortexUI“ vom Windows-PC auswählen") };
             if (!shared && Directory.Exists(original)) dialog.InitialDirectory = original;
             if (dialog.ShowDialog(window) == true) updates.ImportConfiguration(dialog.FolderName);
         });

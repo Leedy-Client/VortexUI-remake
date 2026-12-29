@@ -142,7 +142,7 @@ public sealed class LyricsService
     /// <summary>Fragt vor der ersten Übertragung nach und nennt genau, was gesendet wird.</summary>
     public bool AskForOnline()
     {
-        if (!VxDialog.Confirm("Liedtexte online suchen?", "Zu jedem Titel, der bei sichtbarem Lyrics-Widget läuft, fragt VortexUI die offene Datenbank lrclib.net. Übertragen werden Titel, Interpret, Album und Länge, dazu wie bei jedem Abruf deine IP-Adresse. Gefundene Texte bleiben auf diesem PC gespeichert.\n\nEigene .lrc-Dateien funktionieren auch ohne diese Suche.", "Erlauben")) return false;
+        if (!VxDialog.Confirm("Liedtexte online suchen?", $"Zu jedem Titel, der bei sichtbarem Lyrics-Widget läuft, fragt VortexUI die offene Datenbank lrclib.net. Übertragen werden Titel, Interpret, Album und Länge, dazu wie bei jedem Abruf deine IP-Adresse. Gefundene Texte bleiben auf diesem {Os.Machine} gespeichert.\n\nEigene .lrc-Dateien funktionieren auch ohne diese Suche.", "Erlauben")) return false;
         _host.Settings.Update(SettingsSection.None, s => s.Lyrics.Online = true);
         Retry();
         return true;

@@ -50,7 +50,7 @@ public sealed class BuilderCanvas : Grid
         _view = new CustomWidgetView(host, widget, design: true);
         _layer = new Layer(this);
         Background = ThemeService.Solid(Color.FromRgb(12, 7, 24));
-        (ClipToBounds, Focusable, AllowDrop, FocusVisualStyle) = (true, true, true, null);
+        (ClipToBounds, Focusable, this.AllowDrop, this.FocusVisualStyle) = (true, true, true, null);
         System.Windows.Automation.AutomationProperties.SetName(this, "Arbeitsfläche");
         _stage.Children.Add(_glass);
         _stage.Children.Add(_view);
@@ -61,8 +61,8 @@ public sealed class BuilderCanvas : Grid
         SizeChanged += (_, _) => Arrange();
         Loaded += (_, _) => _view.Start();
         Unloaded += (_, _) => _view.Stop();
-        DragOver += (_, e) => { e.Effects = CanDrop(e.Data) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
-        Drop += (_, e) => { e.Handled = true; if (CanDrop(e.Data)) { Focus(); Dropped?.Invoke(e.Data, ToWidget(e.GetPosition(this))); } };
+        this.DragOver += (_, e) => { e.Effects = CanDrop(e.Data) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        this.Drop += (_, e) => { e.Handled = true; if (CanDrop(e.Data)) { Focus(); Dropped?.Invoke(e.Data, ToWidget(e.GetPosition(this))); } };
         LoadWallpaper();
     }
 
@@ -129,6 +129,9 @@ public sealed class BuilderCanvas : Grid
         ZoomChanged?.Invoke();
     }
 
+#if MAC
+    protected override bool WantsWheel => true;
+#endif
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
     {
         e.Handled = true;
@@ -191,7 +194,7 @@ public sealed class BuilderCanvas : Grid
         else if (single is not null && HandlesOf(single).FirstOrDefault(h => (_press - HandlePoint(single, h)).Length < 9) is { } handle) { _mode = Mode.Resize; _handle = handle; }
         else if (HitElement(_press) is { } hit)
         {
-            if (Keyboard.Modifiers is ModifierKeys.Control or ModifierKeys.Shift)
+            if (Keyboard.Modifiers == Ui.Command || Keyboard.Modifiers == ModifierKeys.Shift)
             {
                 Select(Selection.Contains(hit.Id) ? [.. Selection.Where(id => id != hit.Id)] : [.. Selection, hit.Id]);
                 return;
@@ -253,7 +256,7 @@ public sealed class BuilderCanvas : Grid
                 Render();
                 break;
             case Mode.Marquee:
-                _marquee = new Rect(_press, p);
+                _marquee = new Rect(Math.Min(_press.X, p.X), Math.Min(_press.Y, p.Y), Math.Abs(p.X - _press.X), Math.Abs(p.Y - _press.Y));
                 var area = new Rect(ToWidget(_marquee.TopLeft), ToWidget(_marquee.BottomRight));
                 Selection.Clear();
                 Selection.AddRange(Widget.Elements.Where(x => area.IntersectsWith(new Rect(x.X, x.Y, x.Width, x.Height))).Select(x => x.Id));
@@ -310,7 +313,7 @@ public sealed class BuilderCanvas : Grid
     }
 
     /// <summary>Rahmen, Griffe und Hilfslinien über dem Widget.</summary>
-    private sealed class Layer(BuilderCanvas canvas) : FrameworkElement
+    private sealed class Layer(BuilderCanvas canvas) : Drawn
     {
         protected override void OnRender(DrawingContext dc)
         {

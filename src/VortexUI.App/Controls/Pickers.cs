@@ -29,7 +29,7 @@ public sealed class ColorField : Button
     private void Update()
     {
         _swatch.Background = _value.Length > 0 ? ThemeService.Solid(ThemeService.Parse(_value, Colors.White))
-            : _auto switch { "Ohne" => Brushes.Transparent, "Automatisch" => new LinearGradientBrush([new(Colors.White, 0.5), new(Color.FromRgb(0x15, 0x10, 0x1F), 0.5)], 45), _ => (Brush)Application.Current.FindResource("AccentGradient") };
+            : _auto switch { "Ohne" => Brushes.Transparent, "Automatisch" => Paint.Linear([new(Colors.White, 0.5), new(Color.FromRgb(0x15, 0x10, 0x1F), 0.5)], 45), _ => (Brush)Application.Current.FindResource("AccentGradient") };
         _label.Text = _value.Length > 0 ? _value : _auto ?? "";
     }
 
@@ -85,7 +85,7 @@ public sealed class ColorField : Button
     }
 
     /// <summary>Fläche, in der man mit gedrückter Maus wählt.</summary>
-    private abstract class Pad : FrameworkElement
+    private abstract class Pad : Drawn
     {
         protected Pad(double width, double height) { (Width, Height, Cursor) = (width, height, Cursors.Cross); }
         protected abstract void Pick(double x, double y);
@@ -104,8 +104,8 @@ public sealed class ColorField : Button
         protected override void OnRender(DrawingContext dc)
         {
             var area = new Rect(0, 0, Width, Height);
-            dc.DrawRoundedRectangle(new LinearGradientBrush(Colors.White, FromHsv(_h, 1, 1), 0), null, area, 9, 9);
-            dc.DrawRoundedRectangle(new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Colors.Black, 90), null, area, 9, 9);
+            dc.DrawRoundedRectangle(Paint.Linear(Colors.White, FromHsv(_h, 1, 1), 0), null, area, 9, 9);
+            dc.DrawRoundedRectangle(Paint.Linear(Color.FromArgb(0, 0, 0, 0), Colors.Black, 90), null, area, 9, 9);
             var p = new Point(_s * Width, (1 - _v) * Height);
             dc.DrawEllipse(null, new Pen(Brushes.Black, 3), p, 7, 7);
             dc.DrawEllipse(null, new Pen(Brushes.White, 1.8), p, 7, 7);
@@ -120,8 +120,8 @@ public sealed class ColorField : Button
         protected override void Pick(double x, double y) => Picked?.Invoke(Math.Min(x, 0.9999));
         protected override void OnRender(DrawingContext dc)
         {
-            var stops = new GradientStopCollection(Enumerable.Range(0, 7).Select(i => new GradientStop(FromHsv(i * 60 % 360, 1, 1), i / 6.0)));
-            dc.DrawRoundedRectangle(new LinearGradientBrush(stops, 0), null, new Rect(0, 0, Width, Height), Height / 2, Height / 2);
+            var stops = Enumerable.Range(0, 7).Select(i => new GradientStop(FromHsv(i * 60 % 360, 1, 1), i / 6.0));
+            dc.DrawRoundedRectangle(Paint.Linear(stops, 0), null, new Rect(0, 0, Width, Height), Height / 2, Height / 2);
             dc.DrawEllipse(ThemeService.Solid(FromHsv(_h, 1, 1)), new Pen(Brushes.White, 2.4), new Point(_h / 360 * Width, Height / 2), Height / 2 + 1, Height / 2 + 1);
         }
     }

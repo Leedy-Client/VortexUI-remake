@@ -192,6 +192,7 @@ public static class Native
     [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
     [DllImport("shell32.dll")] public static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHCreateItemFromParsingName(string path, IntPtr ctx, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out object item);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)] public static extern string SHGetKnownFolderPath(in Guid folder, uint flags, IntPtr token);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHEmptyRecycleBin(IntPtr hwnd, string? root, uint flags);
     [DllImport("ole32.dll")] public static extern int PropVariantClear(ref PROPVARIANT pv);
 

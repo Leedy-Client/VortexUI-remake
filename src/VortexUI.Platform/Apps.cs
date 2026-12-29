@@ -168,6 +168,9 @@ public static class Launcher
     public static bool Start(AppEntry app, bool asAdmin = false) => Open(app.ShellPath, app.Name, asAdmin: asAdmin);
     public static bool StartId(string id, string name, bool asAdmin = false) => Open(AppEntry.ToShellPath(id), name, asAdmin: asAdmin);
 
+    /// <summary>Echter Pfad zu einem Ordnerkürzel. Andere Ziele bleiben, wie sie sind.</summary>
+    public static string ToPath(string target) => target == SystemLinks.Downloads ? Native.SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, 0) : target;
+
     public static bool Open(string target, string? displayName = null, string? arguments = null, bool asAdmin = false)
     {
         try

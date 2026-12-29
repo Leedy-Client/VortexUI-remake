@@ -108,7 +108,7 @@ public sealed class DesktopManager
     private void OnForeground(IntPtr hwnd)
     {
         // Win+D über andere Wege (Geste, Peek) hebt die originale Desktop-Ebene an. VortexUI legt sich wieder darüber.
-        if (!_host.Preview && Native.ClassName(hwnd) is "Progman" or "WorkerW") _host.Ui(RaiseAboveShell);
+        if (!_host.Preview && DesktopWindow.IsShell(hwnd)) _host.Ui(RaiseAboveShell);
         OnWindowsChanged();
     }
 
@@ -122,15 +122,12 @@ public sealed class DesktopManager
             foreach (var desktop in _windows)
             {
                 if (_host.Preview) { allCovered &= desktop.IsCovered; continue; }
-                var covered = windows.Any(w => !w.IsMinimized && Native.MonitorFromWindow(w.Handle, 2) == desktop.Monitor.Handle
-                    && (Native.IsZoomed(w.Handle) || WindowActions.IsFullscreen(w.Handle, desktop.Monitor.Bounds)));
+                var covered = DesktopWindow.CoveredBy(windows, desktop.Monitor);
                 desktop.SetCovered(covered);
                 allCovered &= covered;
             }
             _host.Metrics.Paused = allCovered && _host.Settings.Current.Animations.PauseWhenCovered;
-            var front = Native.GetForegroundWindow();
-            Native.GetWindowThreadProcessId(front, out var pid);
-            _host.Video.SetFullscreen(pid != Environment.ProcessId && Monitors.GetAll().Any(m => WindowActions.IsFullscreen(front, m.Bounds)));
+            _host.Video.SetFullscreen(DesktopWindow.FullscreenInFront());
         });
     }
 
@@ -146,7 +143,7 @@ public sealed class DesktopManager
         var window = target ?? _windows.FirstOrDefault();
         var key = window is null || window.Monitor.IsPrimary ? WidgetInstance.PrimaryMonitor : window.Monitor.Key;
         double w = window?.Monitor.WidthDip ?? 2560, h = window?.Monitor.HeightDip ?? 1440;
-        var area = Placement.FreeArea(_host.Settings.Current.Taskbar, new Box(0, 0, w, h));
+        var area = window?.FreeArea ?? Placement.FreeArea(_host.Settings.Current.Taskbar, new Box(0, 0, w, h));
         var occupied = _host.Settings.Layouts.Active.Widgets.Where(x => x.Visible && x.Monitor == key).ToList();
         var spot = LayoutMath.FindFreeSpot(info.Width, info.Height, LayoutMath.Arrange(occupied, w, h, area), area);
         _host.Settings.UpdateLayouts(l => l.Active.Widgets.Add(new WidgetInstance

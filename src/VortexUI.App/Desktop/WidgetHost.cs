@@ -30,8 +30,8 @@ public sealed class WidgetHost : Grid
         BuildChrome();
         Children.Add(_chrome);
         ApplyTheme();
-        MouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(); };
-        MouseLeftButtonDown += (_, _) => _app.Menu?.Hide(true);
+        this.MouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(); };
+        this.MouseLeftButtonDown += (_, _) => _app.Menu?.Hide(true);
     }
 
     public void Start()

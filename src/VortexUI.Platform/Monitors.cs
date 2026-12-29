@@ -6,6 +6,8 @@ public sealed record MonitorDevice(IntPtr Handle, string DeviceName, string Key,
 {
     public double WidthDip => Bounds.Width / Scale;
     public double HeightDip => Bounds.Height / Scale;
+    /// <summary>Mausposition in denselben Einheiten, gemessen von der linken oberen Ecke dieses Monitors. Null, wenn das System sie nicht nennt.</summary>
+    public (double X, double Y)? Cursor() => Native.GetCursorPos(out var p) ? ((p.X - Bounds.Left) / Scale, (p.Y - Bounds.Top) / Scale) : null;
 }
 
 public static class Monitors

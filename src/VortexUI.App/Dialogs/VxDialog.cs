@@ -43,7 +43,7 @@ public sealed class VxDialog : Window
             .Res(Border.BackgroundProperty, "PopupBrush").Res(Border.BorderBrushProperty, "StrokeBrush").Res(Border.CornerRadiusProperty, "PanelRadius");
         panel.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
         Content = panel;
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        this.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         Loaded += (_, _) => { Anim.FadeIn(panel, 160); WindowActions.ForceForeground(new System.Windows.Interop.WindowInteropHelper(this).Handle); };
     }
 

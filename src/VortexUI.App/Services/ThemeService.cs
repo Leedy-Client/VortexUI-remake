@@ -49,6 +49,14 @@ public sealed class ThemeService(SettingsService settings, ResourceDictionary re
         });
     }
 
+    /// <summary>Führt einen fälligen Wechsel zwischen Tag und Abend aus.</summary>
+    public void FollowClock()
+    {
+        if (settings.Current.Theme.Schedule.Due(DateTime.Now) is not { } due) return;
+        settings.Update(SettingsSection.None, s => s.Theme.Schedule.Applied = due.Key);
+        if (Presets.Any(p => p.Id == due.Preset) && (settings.Current.Theme.Preset != due.Preset || settings.Current.Desktop.Mode != WallpaperMode.Theme)) Select(due.Preset);
+    }
+
     public void Apply()
     {
         var t = settings.Current.Theme;
@@ -80,9 +88,11 @@ public sealed class ThemeService(SettingsService settings, ResourceDictionary re
         Set("TextDimBrush", Solid(WithAlpha(Colors.White, 0xC4)));
         Set("TextFaintBrush", Solid(WithAlpha(Colors.White, 0x90)));
         Set("DangerBrush", Solid(Color.FromRgb(0xFF, 0x5B, 0x6E)));
-        Set("UiFont", new FontFamily($"{t.Font}, Segoe UI Variable Display, Segoe UI"));
-        Set("UiTextFont", new FontFamily("Segoe UI Variable Text, Segoe UI"));
-        Set("IconFont", new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"));
+        // Die Mac-Fassung bringt Schrift und Symbole mit. Segoe gibt es dort nicht, und mitliefern darf VortexUI sie nicht.
+        const string inter = "avares://Avalonia.Fonts.Inter/Assets#Inter";
+        Set("UiFont", new FontFamily(Os.Pick($"{t.Font}, Segoe UI Variable Display, Segoe UI", t.Font == new ThemeSettings().Font ? inter : $"{t.Font}, {inter}")));
+        Set("UiTextFont", new FontFamily(Os.Pick("Segoe UI Variable Text, Segoe UI", inter)));
+        Set("IconFont", new FontFamily(Os.Pick("Segoe Fluent Icons, Segoe MDL2 Assets", "avares://VortexUI/Assets/Mac/Symbole.ttf#VortexUI Symbole")));
         Set("PanelRadius", new CornerRadius(t.CornerRadius));
         Set("ItemRadius", new CornerRadius(Math.Min(12, t.CornerRadius * 0.6)));
         Set("SmallRadius", new CornerRadius(Math.Min(8, t.CornerRadius * 0.4)));

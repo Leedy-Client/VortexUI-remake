@@ -205,6 +205,25 @@ public static class WindowActions
     public static void ToggleMaximize(IntPtr hwnd) => Native.ShowWindowAsync(hwnd, Native.IsZoomed(hwnd) ? Native.SW_RESTORE : Native.SW_MAXIMIZE);
     public static void Close(IntPtr hwnd) => Native.PostMessage(hwnd, Native.WM_SYSCOMMAND, 0xF060 /* SC_CLOSE */, 0);
 
+    public static bool IsTopmost(IntPtr hwnd) => (Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE) & 0x8 /* WS_EX_TOPMOST */) != 0;
+    public static void SetTopmost(IntPtr hwnd, bool on) =>
+        Native.SetWindowPos(hwnd, on ? Native.HWND_TOPMOST : Native.HWND_NOTOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_ASYNCWINDOWPOS);
+
+    /// <summary>Legt ein Fenster auf eine Hälfte seines Monitors. Im Hintergrund, weil das Wiederherstellen auf das fremde Programm wartet.</summary>
+    public static void Snap(IntPtr hwnd, bool left) => Task.Run(() =>
+    {
+        if (Native.IsHungAppWindow(hwnd)) return;
+        if (Native.IsZoomed(hwnd)) Native.ShowWindow(hwnd, Native.SW_RESTORE);
+        var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
+        if (!Native.GetMonitorInfo(Native.MonitorFromWindow(hwnd, 2), ref info) || !Native.GetWindowRect(hwnd, out var outer)) return;
+        // Fenster haben links, rechts und unten einen unsichtbaren Rand. Er darf über die Hälfte hinausragen.
+        if (Native.DwmGetWindowAttribute(hwnd, 9 /* EXTENDED_FRAME_BOUNDS */, out RECT seen, Marshal.SizeOf<RECT>()) != 0) seen = outer;
+        var work = info.rcWork;
+        int half = (work.Right - work.Left) / 2, x = left ? work.Left : work.Left + half, width = left ? half : work.Right - x;
+        Native.SetWindowPos(hwnd, 0, x - (seen.Left - outer.Left), work.Top - (seen.Top - outer.Top), width + outer.Width - seen.Width, work.Bottom - work.Top + outer.Height - seen.Height,
+            Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_ASYNCWINDOWPOS);
+    });
+
     /// <summary>Windows verweigert Hintergrundprozessen den Vordergrund. Reicht der direkte Weg nicht, wird die Eingabe kurz gekoppelt.</summary>
     public static bool ForceForeground(IntPtr hwnd)
     {

@@ -13,8 +13,8 @@ public sealed class GameTile : Grid
         Game = game;
         Cursor = Cursors.Hand;
         Focusable = true;
-        FocusVisualStyle = null;
-        RenderTransformOrigin = new Point(0.5, 0.5);
+        this.FocusVisualStyle = null;
+        RenderTransformOrigin = Paint.Origin(0.5, 0.5);
         var scale = new ScaleTransform(1, 1);
         RenderTransform = scale;
         System.Windows.Automation.AutomationProperties.SetName(this, game.Name);
@@ -23,11 +23,11 @@ public sealed class GameTile : Grid
         var picture = new Border { CornerRadius = radius };
         // Ohne Bild trägt die Kachel den Namen auf einem Verlauf, dessen Farbe zum Spiel gehört und immer gleich bleibt.
         var hue = ThemeService.Mix(app.Theme.Accent, app.Theme.Accent2, game.AppId * 0.618 % 1);
-        picture.Background = new LinearGradientBrush(ThemeService.Mix(hue, Colors.Black, 0.35), ThemeService.Mix(hue, Colors.Black, 0.8), 60);
+        picture.Background = Paint.Linear(ThemeService.Mix(hue, Colors.Black, 0.35), ThemeService.Mix(hue, Colors.Black, 0.8), 60);
         var name = Ui.Text(game.Name, 13, weight: FontWeights.SemiBold);
         (name.TextWrapping, name.TextAlignment, name.Margin, name.Foreground, name.HorizontalAlignment) = (TextWrapping.Wrap, TextAlignment.Center, new Thickness(8), Brushes.White, HorizontalAlignment.Center);
         var glow = new Border { CornerRadius = radius, Opacity = 0, IsHitTestVisible = false, BorderThickness = new Thickness(1.5) }.Res(Border.BorderBrushProperty, "AccentBrightBrush");
-        var overlay = new Border { CornerRadius = radius, Opacity = 0, Background = new LinearGradientBrush(Color.FromArgb(0x30, 5, 2, 12), Color.FromArgb(0xEA, 5, 2, 12), 90) };
+        var overlay = new Border { CornerRadius = radius, Opacity = 0, Background = Paint.Linear(Color.FromArgb(0x30, 5, 2, 12), Color.FromArgb(0xEA, 5, 2, 12), 90) };
         var title = Ui.Text(game.Name, 12, weight: FontWeights.SemiBold);
         var detail = Ui.Text(caption ?? (game.Installed ? SteamService.Hours(game.Playtime) : "Nicht installiert"), 11);
         (title.Foreground, detail.Foreground, detail.Opacity) = (Brushes.White, Brushes.White, 0.75);
@@ -50,20 +50,20 @@ public sealed class GameTile : Grid
             Anim.To(overlay, OpacityProperty, on ? 1 : 0, 180);
             Anim.To(glow, OpacityProperty, on ? 0.9 : 0, 180);
         }
-        MouseEnter += (_, _) => Hover(true);
-        MouseLeave += (_, _) => Hover(false);
-        GotKeyboardFocus += (_, _) => Hover(true);
-        LostKeyboardFocus += (_, _) => Hover(false);
-        MouseLeftButtonUp += (_, e) => { e.Handled = true; app.Steam.Launch(game); };
+        this.MouseEnter += (_, _) => Hover(true);
+        this.MouseLeave += (_, _) => Hover(false);
+        this.GotKeyboardFocus += (_, _) => Hover(true);
+        this.LostKeyboardFocus += (_, _) => Hover(false);
+        this.MouseLeftButtonUp += (_, e) => { e.Handled = true; app.Steam.Launch(game); };
         KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; app.Steam.Launch(game); } };
-        MouseRightButtonUp += (_, e) => { e.Handled = true; Ui.OpenMenu(app.Steam.GameMenu(game), this); };
+        this.MouseRightButtonUp += (_, e) => { e.Handled = true; Ui.OpenMenu(app.Steam.GameMenu(game), this); };
         Load();
 
         async void Load()
         {
             var image = await app.Steam.ArtAsync(game.AppId, art, decode) ?? (art == SteamArt.Cover ? await app.Steam.ArtAsync(game.AppId, SteamArt.Header, decode) : null);
             if (image is null) return;
-            picture.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+            picture.Background = Paint.Picture(image);
             name.Visibility = Visibility.Collapsed;
         }
     }
@@ -90,19 +90,19 @@ public sealed class CoverGrid : Panel
     {
         var width = double.IsInfinity(available.Width) ? 400 : available.Width;
         var (columns, w, h) = Layout(new Size(width, available.Height));
-        foreach (UIElement child in InternalChildren) child.Measure(new Size(w, h));
-        var rows = SingleRow ? 1 : (InternalChildren.Count + columns - 1) / columns;
+        foreach (UIElement child in Children) child.Measure(new Size(w, h));
+        var rows = SingleRow ? 1 : (Children.Count + columns - 1) / columns;
         return new Size(width, Math.Max(0, rows * h + (rows - 1) * Gap));
     }
 
     protected override Size ArrangeOverride(Size size)
     {
         var (columns, w, h) = Layout(size);
-        for (var i = 0; i < InternalChildren.Count; i++)
+        for (var i = 0; i < Children.Count; i++)
         {
             var hidden = SingleRow && i >= columns;
-            InternalChildren[i].Arrange(hidden ? new Rect(0, 0, 0, 0) : new Rect(i % columns * (w + Gap), i / columns * (h + Gap), w, h));
-            InternalChildren[i].Visibility = hidden ? Visibility.Hidden : Visibility.Visible;
+            Children[i].Arrange(hidden ? new Rect(0, 0, 0, 0) : new Rect(i % columns * (w + Gap), i / columns * (h + Gap), w, h));
+            Children[i].Visibility = hidden ? Visibility.Hidden : Visibility.Visible;
         }
         return size;
     }
@@ -174,11 +174,11 @@ public abstract class SteamWidgetBase : Widget
         async void Load()
         {
             if ((await App.Steam.ArtAsync(id, SteamArt.Hero, 1100) ?? await App.Steam.ArtAsync(id, SteamArt.Header, 900)) is not { } image) return;
-            border.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+            border.Background = Paint.Picture(image);
             Anim.To(border, OpacityProperty, 1, 400, from: 0);
         }
         Load();
-        border.Child = new Border { CornerRadius = border.CornerRadius, Background = new LinearGradientBrush(Color.FromArgb((byte)(shade * 90), 6, 3, 14), Color.FromArgb(0xEC, 6, 3, 14), 90) };
+        border.Child = new Border { CornerRadius = border.CornerRadius, Background = Paint.Linear(Color.FromArgb((byte)(shade * 90), 6, 3, 14), Color.FromArgb(0xEC, 6, 3, 14), 90) };
         return border;
     }
 
@@ -205,7 +205,7 @@ public sealed class SteamProfileWidget : SteamWidgetBase
     {
         if (data.Account is not { } account) return Message("\uE77B", "In Steam ist noch niemand angemeldet", "Steam öffnen", () => Launcher.Open("steam://open/main", "Steam"));
         var avatar = new Border { Width = 58, Height = 58, CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1.5) }.Res(Border.BorderBrushProperty, "AccentBrightBrush").Res(Border.BackgroundProperty, "AccentGradient");
-        if (data.Avatar is not null && IconService.LoadFile(data.Avatar, 128) is { } image) avatar.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        if (data.Avatar is not null && IconService.LoadFile(data.Avatar, 128) is { } image) avatar.Background = Paint.Picture(image);
         else avatar.Child = Ui.Glyph("\uE77B", 26);
         var running = data.Find(App.Steam.RunningId);
         var names = Ui.Column(1, Ui.Text(account.PersonaName, 18, weight: FontWeights.SemiBold), Ui.Text(running is not null ? $"Spielt {running.Name}" : "Steam", 12.5, running is not null ? "AccentBrightBrush" : "TextDimBrush"));
@@ -215,7 +215,7 @@ public sealed class SteamProfileWidget : SteamWidgetBase
         UIElement Stat(string value, string label) { var c = Ui.Column(0, Ui.Text(value, 19, weight: FontWeights.SemiBold, display: true), Ui.Text(label, 11.5, "TextFaintBrush")); return c; }
         var stats = Ui.Columns((Ui.Star, Stat(data.Games.Count.ToString(), "Spiele")), (Ui.Star, Stat(SteamService.Hours(data.TotalPlaytime), "Gesamt")), (Ui.Star, Stat(SteamService.Hours(data.RecentPlaytime), "Letzte 2 Wochen")));
         stats.VerticalAlignment = VerticalAlignment.Bottom;
-        stats.ToolTip = "Gezählt werden Spiele, die Steam auf diesem PC kennt";
+        stats.ToolTip = $"Gezählt werden Spiele, die Steam auf diesem {Os.Machine} kennt";
         var grid = Framed(Ui.Columns((Ui.Auto, avatar), (Ui.Star, names), (Ui.Auto, links)), stats, 18);
         return grid;
     }
@@ -326,7 +326,7 @@ public sealed class SteamPlaytimeWidget : SteamWidgetBase
         foreach (var (game, time) in games.Take(30))
         {
             var icon = new Border { Width = 58, Height = 27, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 12, 0) }.Res(Border.BackgroundProperty, "CardBrush");
-            async void Load() { if (await App.Steam.ArtAsync(game.AppId, SteamArt.Header, 120) is { } image) icon.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill }; }
+            async void Load() { if (await App.Steam.ArtAsync(game.AppId, SteamArt.Header, 120) is { } image) icon.Background = Paint.Picture(image); }
             Load();
             var bar = new ProgressLine { Height = 9, Value = time / games[0].Time };
             var row = Ui.Columns((Ui.Auto, icon), (Ui.Star, Ui.Column(2, Ui.Columns((Ui.Star, Ui.Text(game.Name, 13)), (Ui.Auto, Ui.Text(SteamService.Hours(time), 12.5, "TextDimBrush", FontWeights.SemiBold))), bar)));
@@ -454,10 +454,10 @@ public sealed class SteamAchievementsWidget : SteamWidgetBase
     {
         var games = data.Games.Where(g => g.Achievements is not null).ToList();
         var header = Header("\uE734", "Erfolge");
-        if (games.Count == 0) return Framed(header, Message("\uE734", "Steam hat auf diesem PC noch keine Erfolge gespeichert. Sie erscheinen, sobald du ein Spiel mit Erfolgen in der Steam-Bibliothek öffnest.", null, null));
+        if (games.Count == 0) return Framed(header, Message("\uE734", $"Steam hat auf diesem {Os.Machine} noch keine Erfolge gespeichert. Sie erscheinen, sobald du ein Spiel mit Erfolgen in der Steam-Bibliothek öffnest.", null, null));
         var total = new SteamAchievements(games.Sum(g => g.Achievements!.Unlocked), games.Sum(g => g.Achievements!.Total));
         header = Header("\uE734", $"Erfolge  {total.Unlocked} von {total.Total}");
-        header.ToolTip = "Stand der Daten, die Steam auf diesem PC gespeichert hat";
+        header.ToolTip = $"Stand der Daten, die Steam auf diesem {Os.Machine} gespeichert hat";
         var list = new StackPanel();
         foreach (var game in games.OrderByDescending(g => g.Achievements!.Share).ThenBy(g => g.Name))
         {

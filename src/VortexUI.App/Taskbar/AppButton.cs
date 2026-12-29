@@ -200,7 +200,7 @@ public sealed class AppButton : Border, IMotionTile
     {
         e.Handled = true;
         _host.Bars.Preview?.Dismiss();
-        _bar.OpenMenu(CreateMenu(), this);
+        _bar.OpenMenu(BarMenus.App(_host, Item), this);
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
@@ -212,30 +212,5 @@ public sealed class AppButton : Border, IMotionTile
         protected override string GetClassNameCore() => nameof(AppButton);
         public override object? GetPattern(PatternInterface pattern) => pattern == PatternInterface.Invoke ? this : base.GetPattern(pattern);
         public void Invoke() => owner.Dispatcher.BeginInvoke(() => owner._host.Bars.Activate(owner.Item));
-    }
-
-    private ContextMenu CreateMenu()
-    {
-        var settings = _host.Settings;
-        var menu = new ContextMenu();
-        foreach (var w in Item.Windows.Take(12)) menu.Items.Add(Ui.MenuItem(w.Title.Length > 48 ? w.Title[..47] + "…" : w.Title, "\uE737", () => _host.Motion.Activate(w.Handle)));
-        if (Item.Windows.Count > 0) menu.Items.Add(new Separator());
-        menu.Items.Add(Ui.MenuItem(Item.Windows.Count > 0 ? "Neues Fenster" : "Öffnen", "\uE8A7", () => _host.Bars.Launch(Item)));
-        menu.Items.Add(Ui.MenuItem("Als Administrator ausführen", "\uE7EF", () => _host.Bars.Launch(Item, asAdmin: true)));
-        var pins = settings.Current.Taskbar.Pinned;
-        if (Item.Pin is { } pin)
-        {
-            menu.Items.Add(Ui.MenuItem("Eigenes Symbol wählen …", "\uE8B9", () => { if (Form.PickImage(null) is { } file) { pin.CustomIcon = file; settings.Notify(SettingsSection.Taskbar); } }));
-            if (pin.CustomIcon is not null) menu.Items.Add(Ui.MenuItem("Originalsymbol verwenden", "\uE777", () => { pin.CustomIcon = null; settings.Notify(SettingsSection.Taskbar); }));
-            menu.Items.Add(Ui.MenuItem("Von Leiste lösen", "\uE77A", () => Pins.Toggle(settings, SettingsSection.Taskbar, pins, pin.Id, pin.Name)));
-        }
-        else if ((Item.AppId ?? Item.Windows.FirstOrDefault()?.ExePath) is { } id)
-            menu.Items.Add(Ui.MenuItem("An Leiste anheften", "\uE718", () => Pins.Toggle(settings, SettingsSection.Taskbar, pins, id, Item.Name)));
-        if (Item.Windows.Count > 0)
-        {
-            menu.Items.Add(new Separator());
-            menu.Items.Add(Ui.MenuItem(Item.Windows.Count > 1 ? "Alle Fenster schließen" : "Fenster schließen", "\uE711", () => { foreach (var w in Item.Windows) _host.Motion.Close(w.Handle); }));
-        }
-        return menu;
     }
 }

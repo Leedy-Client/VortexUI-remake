@@ -29,10 +29,6 @@ public sealed partial class SettingsPages
         else if (!S.Animations.Enabled) form.Group().Button("Animationen sind insgesamt aus", "Solange das so ist, wirkt nichts auf dieser Seite", "Einschalten", () => { host.Settings.Update(SettingsSection.Animations | Motions, s => s.Animations.Enabled = true); window.Reload(); });
     }
 
-    private void PerformanceToggle(Form form) =>
-        form.Toggle("Performance-Modus", "Gilt für alles: einfache Bewegungen ohne Verformung und Lichteffekte, Glas in reduzierter Darstellung", () => S.Animations.Performance,
-            v => { host.Settings.Update(Motions | SettingsSection.Animations | SettingsSection.Theme, s => s.Animations.Performance = v); window.Reload(); });
-
     // ---------------------------------------------------------------- Taskleiste
 
     private UIElement TaskbarMotionPage()

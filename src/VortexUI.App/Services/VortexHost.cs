@@ -31,6 +31,8 @@ public sealed class VortexHost
     public WallpaperService Wallpaper { get; }
     public IconService Icons { get; } = new();
     public Ticker Ticker { get; } = new();
+    public ClipboardService Clips { get; } = new();
+    public HotCorners Corners { get; }
     public AudioService Audio { get; private set; } = null!;
     public MediaService Media { get; } = new();
     public MetricsService Metrics { get; } = new();
@@ -71,6 +73,10 @@ public sealed class VortexHost
         }
     }
 
+    /// <summary>Bildschirmfläche unter der oberen Leiste, in DIP.</summary>
+    public Box AreaOf(MonitorDevice monitor) =>
+        new Box(0, 0, monitor.WidthDip, monitor.HeightDip).Below(Settings.Current.Taskbar.TopBar && (monitor.IsPrimary || Settings.Current.Monitors.TaskbarOnAll) ? Placement.TopBarHeight : 0);
+
     /// <summary>Teure Zierde wie weichgezeichnete Bühnenbilder entfällt.</summary>
     public bool IsSaving => Settings.Current.Theme.Glass.Quality == GlassQuality.Reduced || ReduceEffects;
 
@@ -100,6 +106,7 @@ public sealed class VortexHost
         Desktop = new DesktopManager(this);
         Bars = new TaskbarManager(this);
         Motion = new WindowMotionService(this);
+        Corners = new HotCorners(this);
         _heartbeatTimer = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Input, (_, _) => _heartbeat?.Set(), Dispatcher);
         _displayTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(700), DispatcherPriority.Normal, (_, _) => OnDisplaysSettled(), Dispatcher) { IsEnabled = false };
         // Ein Regler ändert Werte im Dutzend, der Wächter soll dafür nur einmal neu starten.
@@ -164,6 +171,7 @@ public sealed class VortexHost
         Windows.TaskbarShown += () => { if (_active && !_emergency) ExplorerTaskbar.HideWindowsOnly(); };
         _ = Media.StartAsync();
         Timers.Start();
+        Ticker.Tick += Theme.FollowClock;
         _ = AppCatalog.RefreshAsync();
         SystemEvents.DisplaySettingsChanged += (_, _) => Ui(ScheduleDisplayRefresh);
     }
@@ -204,6 +212,7 @@ public sealed class VortexHost
             Settings.Update(SettingsSection.None, s => s.General.FirstRunDone = true);
             Appearance.Refresh();
             Motion.Refresh();
+            Corners.Refresh();
             Log.Info("VortexUI ist aktiv.");
             ActiveChanged?.Invoke();
             return true;
@@ -232,6 +241,7 @@ public sealed class VortexHost
         Safely("Leiste", Bars.Close);
         Safely("Desktop", Desktop.Close);
         Metrics.Paused = false;
+        Corners.Refresh();
         Log.Info("VortexUI ist inaktiv.");
         ActiveChanged?.Invoke();
     }
@@ -402,7 +412,7 @@ public sealed class VortexHost
         if (section.HasFlag(SettingsSection.Integration)) ApplyTray();
         if (section.HasFlag(SettingsSection.Monitors)) { Desktop.Open(); Bars.Open(); }
         else if ((section & (SettingsSection.Taskbar | SettingsSection.Theme | SettingsSection.Integration)) != 0) Bars.Refresh();
-        if ((section & (SettingsSection.Layouts | SettingsSection.Desktop | SettingsSection.Animations | SettingsSection.Theme)) != 0) Desktop.Refresh(section);
+        if ((section & (SettingsSection.Layouts | SettingsSection.Desktop | SettingsSection.Animations | SettingsSection.Theme | SettingsSection.Taskbar)) != 0) Desktop.Refresh(section);
         if ((section & (SettingsSection.StartMenu | SettingsSection.Theme | SettingsSection.Taskbar)) != 0) Menu?.Refresh();
     }
 
@@ -507,25 +517,4 @@ public sealed class GuardLink
 
     /// <summary>Der Wächter beendet sich selbst, sobald VortexUI weg ist, und prüft dabei noch einmal die Taskleiste.</summary>
     public void Release() => _released = true;
-}
-
-/// <summary>Ein gemeinsamer Sekundentakt für Uhren und Fortschrittsanzeigen, ausgerichtet auf den Sekundenwechsel.</summary>
-public sealed class Ticker
-{
-    private readonly DispatcherTimer _timer = new(DispatcherPriority.Background);
-    private Action? _tick;
-
-    public Ticker() => _timer.Tick += (_, _) =>
-    {
-        Align();
-        _tick?.Invoke();
-    };
-
-    public event Action Tick
-    {
-        add { _tick += value; if (!_timer.IsEnabled) { Align(); _timer.Start(); } }
-        remove { _tick -= value; if (_tick is null) _timer.Stop(); }
-    }
-
-    private void Align() => _timer.Interval = TimeSpan.FromMilliseconds(1005 - DateTime.Now.Millisecond);
 }

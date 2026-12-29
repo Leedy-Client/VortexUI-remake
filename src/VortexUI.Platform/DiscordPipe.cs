@@ -34,7 +34,17 @@ public sealed class DiscordPipe : IDisposable
 
     private DiscordPipe(NamedPipeClientStream stream) => _stream = stream;
 
+#if MAC
+    [DllImport("libc")] private static extern int getsockopt(int socket, int level, int option, out uint value, ref uint length);
+    /// <summary>LOCAL_PEERPID aus sys/un.h.</summary>
+    private static bool ServerProcess(NamedPipeClientStream stream, out uint pid) { uint size = 4; return getsockopt((int)stream.SafePipeHandle.DangerousGetHandle(), 0, 2, out pid, ref size) == 0; }
+    /// <summary>Discord legt seine Leitung als Datei im Ordner für vorübergehende Dateien an.</summary>
+    private static readonly string Place = Path.GetTempPath();
+#else
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetNamedPipeServerProcessId(IntPtr pipe, out uint pid);
+    private static bool ServerProcess(NamedPipeClientStream stream, out uint pid) => GetNamedPipeServerProcessId(stream.SafePipeHandle.DangerousGetHandle(), out pid);
+    private const string Place = @"\\.\pipe\";
+#endif
 
     /// <summary>Läuft Discord und nimmt es Verbindungen an?</summary>
     public static bool IsAvailable(string? testPipe = null) => Names(testPipe).Count > 0;
@@ -46,22 +56,25 @@ public sealed class DiscordPipe : IDisposable
         try
         {
             // Aufzählen statt probieren: Ein Verbindungsversuch ins Leere würde jedes Mal warten.
-            return [.. Directory.EnumerateFiles(@"\\.\pipe\").Select(p => Path.GetFileName(p)).Where(n => testPipe is not null ? n == testPipe : n.StartsWith(Prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+            return [.. Directory.EnumerateFileSystemEntries(Place).Select(p => Path.GetFileName(p)).Where(n => testPipe is not null ? n == testPipe : n.StartsWith(Prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
+
+    /// <summary>macOS erwartet den vollen Pfad, sonst sucht .NET unter einem eigenen Namen.</summary>
+    private static string Address(string name) => OperatingSystem.IsWindows() ? name : Path.Combine(Place, name);
 
     /// <param name="testPipe">Nur für Tests in der Vorschau: Name einer nachgestellten Leitung.</param>
     public static async Task<DiscordPipe?> ConnectAsync(string? testPipe, CancellationToken token)
     {
         foreach (var name in Names(testPipe))
         {
-            var stream = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            var stream = new NamedPipeClientStream(".", Address(name), PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             try
             {
                 await stream.ConnectAsync(800, token);
                 // Den Zugang bekommt nur Discord selbst, nicht irgendein Programm, das sich unter diesem Namen anbietet.
-                if (testPipe is null && !(GetNamedPipeServerProcessId(stream.SafePipeHandle.DangerousGetHandle(), out var pid) && Native.ProcessPath(pid) is { } path && IsDiscord(Path.GetFileName(path)))) { stream.Dispose(); continue; }
+                if (testPipe is null && !(ServerProcess(stream, out var pid) && Native.ProcessPath(pid) is { } path && IsDiscord(Path.GetFileName(path)))) { stream.Dispose(); continue; }
                 var pipe = new DiscordPipe(stream);
                 _ = Task.Run(pipe.ReadAsync, CancellationToken.None);
                 return pipe;

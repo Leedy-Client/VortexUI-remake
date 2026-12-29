@@ -41,11 +41,15 @@
     <Content Include="Assets\Wallpapers\*.jpg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Web\*.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Icons\*.*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\LICENSE" Link="Assets\Legal\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\THIRD-PARTY-NOTICES.txt" Link="Assets\Legal\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(VortexSingleFile)' == 'true'">
     <EmbeddedResource Include="Assets\Wallpapers\*.jpg" LogicalName="Assets/Wallpapers/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\Web\*.html" LogicalName="Assets/Web/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\Icons\*.*" LogicalName="Assets/Icons/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="Assets/Legal/LICENSE.txt" />
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.txt" LogicalName="Assets/Legal/THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\vortex.ico" />

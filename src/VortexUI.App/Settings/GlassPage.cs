@@ -18,7 +18,7 @@ public sealed partial class SettingsPages
         {
             frame = await host.Wallpaper.GetAsync(host.Desktop.Windows.FirstOrDefault()?.Monitor ?? Monitors.GetAll().First());
             if (frame is null) return;
-            picture.Background = new ImageBrush(frame.Image) { Stretch = Stretch.Fill, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, -20, Math.Max(60, area.ActualWidth), Math.Max(60, area.ActualWidth) * 0.5625) };
+            picture.Background = Paint.Picture(frame.Image, Stretch.Fill, new Rect(0, -20, Math.Max(60, area.ActualWidth), Math.Max(60, area.ActualWidth) * 0.5625));
             Place();
         }
         area.SizeChanged += (_, _) => Load();

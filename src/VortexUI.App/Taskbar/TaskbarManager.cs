@@ -1,28 +1,11 @@
 namespace VortexUI.App;
 
-/// <summary>Eine Schaltfläche der Leiste: angeheftetes Programm, laufende Fenster oder beides.</summary>
-public sealed class BarItem
-{
-    public required string Key { get; init; }
-    public PinnedApp? Pin { get; init; }
-    public List<AppWindow> Windows { get; } = [];
-
-    public string? AppId => Pin?.Id ?? (Windows.Count > 0 ? AppCatalog.FindFor(Windows[0])?.Id : null);
-    public string Name => Pin?.Name ?? (Windows.Count > 0 ? AppCatalog.FindFor(Windows[0])?.Name ?? FileName(Windows[0]) : "");
-
-    private static string FileName(AppWindow w)
-    {
-        try { if (w.ExePath is { } path && System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileDescription is { Length: > 0 } text) return text; }
-        catch (IOException) { }
-        return w.ExePath is { } exe ? Path.GetFileNameWithoutExtension(exe) : w.Title;
-    }
-}
-
 /// <summary>Verwaltet je Monitor eine Leiste und führt angeheftete Programme mit offenen Fenstern zusammen.</summary>
 public sealed class TaskbarManager
 {
     private readonly VortexHost _host;
-    private readonly List<TaskbarWindow> _bars = [];
+    private readonly List<IBar> _bars = [];
+    private (BarKind, bool) _shape;
     private bool _attached;
 
     public List<BarItem> Items { get; private set; } = [];
@@ -36,12 +19,18 @@ public sealed class TaskbarManager
         _bars.Clear();
         Preview ??= new PreviewWindow(_host);
         UpdateItems();
+        var config = _host.Settings.Current.Taskbar;
+        _shape = (config.Kind, config.TopBar);
         foreach (var monitor in (_host.Preview ? _host.Desktop.Windows.Select(w => w.Monitor).ToList() : DesktopManager.EnabledMonitors(_host)).Where(m => m.IsPrimary || _host.Settings.Current.Monitors.TaskbarOnAll))
         {
-            var bar = new TaskbarWindow(_host, monitor);
-            if (_host.Preview) bar.Owner = _host.Desktop.Windows.First(w => w.Monitor == monitor);
-            _bars.Add(bar);
-            bar.Present();
+            // Die obere Leiste zuerst: Sie meldet ihren Platz an, bevor die andere darunter anfängt.
+            Window[] bars = [.. config.TopBar ? [new TaskbarWindow(_host, monitor, top: true)] : Array.Empty<Window>(), config.Kind == BarKind.Dock ? new DockWindow(_host, monitor) : new TaskbarWindow(_host, monitor)];
+            foreach (var bar in bars)
+            {
+                if (_host.Preview) bar.Owner = _host.Desktop.Windows.First(w => w.Monitor == monitor);
+                _bars.Add((IBar)bar);
+                ((IBar)bar).Present();
+            }
         }
         AttachTray();
         if (_attached) return;
@@ -69,6 +58,8 @@ public sealed class TaskbarManager
 
     public void Refresh()
     {
+        var config = _host.Settings.Current.Taskbar;
+        if (_bars.Count > 0 && _shape != (config.Kind, config.TopBar)) { Open(); return; }
         UpdateItems();
         foreach (var bar in _bars) bar.Rebuild();
     }
@@ -109,7 +100,6 @@ public sealed class TaskbarManager
 
     private void UpdateItems()
     {
-        var items = _host.Settings.Current.Taskbar.Pinned.Select(p => new BarItem { Key = "pin:" + p.Id, Pin = p }).ToList();
         var windows = _host.Windows.Windows.ToList();
         // Ein Fenster, das gerade in sein Symbol zurückkehrt, behält es bis zur Ankunft.
         var before = Items.SelectMany(i => i.Windows).ToList();
@@ -119,14 +109,11 @@ public sealed class TaskbarManager
             var next = before.Skip(i + 1).Select(b => windows.FindIndex(w => w.Handle == b.Handle)).FirstOrDefault(at => at >= 0, windows.Count);
             windows.Insert(next, before[i]);
         }
-        foreach (var window in windows)
-        {
-            var target = items.Find(i => i.Pin is not null && AppCatalog.Matches(i.Pin.Id, window)) ?? items.Find(i => i.Pin is null && i.Key == window.GroupKey);
-            if (target is null) items.Add(target = new BarItem { Key = window.GroupKey });
-            target.Windows.Add(window);
-        }
-        Items = items;
+        Items = BarItem.Merge(_host.Settings.Current.Taskbar.Pinned, windows);
     }
+
+    public void Show(AppWindow window) => _host.Motion.Activate(window.Handle);
+    public void CloseWindow(AppWindow window) => _host.Motion.Close(window.Handle);
 
     /// <summary>Win+1 … Win+9</summary>
     public void ActivateItem(int index)
@@ -157,6 +144,7 @@ public sealed class TaskbarManager
         _host.Desktop.Focus();
         Native.AllowSetForegroundWindow(uint.MaxValue);
         _host.Motion.Launching(item.Key);
+        foreach (var bar in _bars) bar.Launching(item.Key);
         Launcher.StartId(id, item.Name, asAdmin);
     }
 
@@ -168,48 +156,5 @@ public sealed class TaskbarManager
         _host.Settings.Update(SettingsSection.None, _ => { pins.RemoveAt(from); pins.Insert(to, pin); });
         UpdateItems();
         foreach (var bar in _bars) bar.UpdateItems();
-    }
-}
-
-/// <summary>Anheften in Leiste und Startmenü. Listen ändern sich nur in Update, weil im Hintergrund gespeichert wird.</summary>
-public static class Pins
-{
-    private static readonly string[] BarDefaults = ["Explorer", "Datei-Explorer", "File Explorer", "Google Chrome", "Firefox", "Microsoft Edge", "Spotify", "Discord", "Steam"];
-    private static readonly string[] MenuDefaults =
-    [
-        "Explorer", "Datei-Explorer", "File Explorer", "Google Chrome", "Firefox", "Opera GX Browser", "Microsoft Edge", "Discord", "Spotify", "Steam", "WhatsApp", "Telegram Desktop", "Visual Studio Code",
-        "Notepad++", "Epic Games Launcher", "OBS Studio", "Einstellungen", "Settings", "Rechner", "Calculator", "Paint", "Editor", "Notepad", "Fotos", "Photos", "Microsoft Store", "Terminal", "Snipping Tool",
-    ];
-
-    /// <summary>Füllt beim ersten Start mit Programmen, die wirklich installiert sind.</summary>
-    public static void EnsureDefaults(SettingsService settings)
-    {
-        if (AppCatalog.Apps.Count == 0) return;
-        if (!settings.Current.Taskbar.PinsInitialized)
-        {
-            settings.Update(SettingsSection.None, s => (s.Taskbar.PinsInitialized, s.Taskbar.Pinned) = (true, Pick(BarDefaults, 6)));
-        }
-        if (!settings.Current.StartMenu.PinsInitialized)
-        {
-            settings.Update(SettingsSection.None, s => (s.StartMenu.PinsInitialized, s.StartMenu.Pinned) = (true, Pick(MenuDefaults, 15)));
-        }
-    }
-
-    private static List<PinnedApp> Pick(string[] names, int max) => names
-        .Select(n => AppCatalog.Apps.FirstOrDefault(a => a.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))
-        .Where(a => a is not null).DistinctBy(a => a!.Id).Take(max).Select(a => new PinnedApp { Id = a!.Id, Name = a.Name }).ToList();
-
-    public static bool Contains(List<PinnedApp> list, string id) => list.Any(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-
-    public static void Toggle(SettingsService settings, SettingsSection section, List<PinnedApp> list, string id, string name)
-    {
-        settings.Update(section, _ => { if (list.RemoveAll(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) == 0) list.Add(new PinnedApp { Id = id, Name = name }); });
-    }
-
-    public static void Shift(SettingsService settings, SettingsSection section, List<PinnedApp> list, PinnedApp pin, int by)
-    {
-        var index = list.IndexOf(pin);
-        if (index < 0 || index + by < 0 || index + by >= list.Count) return;
-        settings.Update(section, _ => { list.RemoveAt(index); list.Insert(index + by, pin); });
     }
 }

@@ -1,0 +1,22 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="VortexUI.App.VortexApp"
+             RequestedThemeVariant="Dark">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="/Themes/Styles.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <SimpleTheme />
+        <Style Selector=":is(Control)">
+            <Setter Property="FocusAdorner">
+                <FocusAdornerTemplate>
+                    <Rectangle Margin="1" RadiusX="8" RadiusY="8" Stroke="{DynamicResource AccentBrightBrush}" StrokeThickness="1.5" />
+                </FocusAdornerTemplate>
+            </Setter>
+        </Style>
+    </Application.Styles>
+</Application>

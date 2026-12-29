@@ -38,6 +38,17 @@ public static class Ui
         return block;
     }
 
+    /// <summary>Bricht in höchstens zwei Zeilen um, der Rest wird zu „…“.</summary>
+    public static void TwoLines(TextBlock text)
+    {
+        text.TextWrapping = TextWrapping.Wrap;
+#if MAC
+        text.MaxLines = 2;
+#else
+        text.MaxHeight = Math.Floor(text.FontSize * 2.75);
+#endif
+    }
+
     public static TextBlock Glyph(string glyph, double size = 16, string brush = "TextBrush")
     {
         var block = new TextBlock { Text = glyph, FontSize = size, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
@@ -93,6 +104,9 @@ public static class Ui
         return grid;
     }
 
+    /// <summary>Zusatztaste für Tastenkürzel: Strg unter Windows, Cmd auf dem Mac.</summary>
+    public static readonly ModifierKeys Command = Os.IsMac ? ModifierKeys.Windows : ModifierKeys.Control;
+
     public static readonly GridLength Auto = GridLength.Auto;
     public static readonly GridLength Star = new(1, GridUnitType.Star);
 
@@ -117,15 +131,11 @@ public static class Ui
     {
         var hint = Text(text, 12.5, "TextFaintBrush");
         (hint.IsHitTestVisible, hint.Margin, hint.VerticalAlignment) = (false, new Thickness(13, 0, 8, 0), VerticalAlignment.Center);
-        hint.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(TextBox.Text)) { Source = box, Converter = EmptyText.Instance });
+        void Update(object? sender, EventArgs e) => hint.Visibility = box.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+        // Das Feld überlebt oft seine Umgebung, etwa die Suche im Startmenü. Der Hinweis meldet sich deshalb ab.
+        hint.Loaded += (s, e) => { Update(s, e); box.TextChanged += Update; };
+        hint.Unloaded += (_, _) => box.TextChanged -= Update;
         return new Grid { Children = { box, hint } };
-    }
-
-    private sealed class EmptyText : System.Windows.Data.IValueConverter
-    {
-        public static readonly EmptyText Instance = new();
-        public object Convert(object value, Type type, object parameter, System.Globalization.CultureInfo culture) => value is string { Length: > 0 } ? Visibility.Collapsed : Visibility.Visible;
-        public object ConvertBack(object value, Type type, object parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
     }
 
     public static MenuItem MenuItem(string header, string? glyph, Action? click, string? gesture = null, bool enabled = true)
@@ -167,7 +177,7 @@ public static class Ui
 }
 
 /// <summary>Verlaufskurve mit weicher Füllung, z. B. für die CPU-Auslastung.</summary>
-public sealed class Sparkline : FrameworkElement
+public sealed class Sparkline : Drawn
 {
     private readonly Queue<double> _values = new();
     public int Capacity { get; set; } = 48;
@@ -207,7 +217,7 @@ public sealed class Sparkline : FrameworkElement
             b.LineTo(new Point(P(values.Length - 1).X, ActualHeight), false, false);
         }
         line.Freeze(); fill.Freeze();
-        var gradient = new LinearGradientBrush(ThemeService.WithAlpha(accent, 0x70), ThemeService.WithAlpha(accent, 0), 90);
+        var gradient = Paint.Linear(ThemeService.WithAlpha(accent, 0x70), ThemeService.WithAlpha(accent, 0), 90);
         gradient.Freeze();
         dc.DrawGeometry(gradient, null, fill);
         var pen = new Pen(this.OnLight() ? this.Brush("AccentBrightBrush") : ThemeService.Solid(ThemeService.Mix(accent, Colors.White, 0.2)), 1.8) { LineJoin = PenLineJoin.Round };
@@ -217,7 +227,7 @@ public sealed class Sparkline : FrameworkElement
 }
 
 /// <summary>Schlanker Fortschrittsbalken; optional anklickbar.</summary>
-public sealed class ProgressLine : FrameworkElement
+public sealed class ProgressLine : Drawn
 {
     private double _value;
     public bool Interactive { get; set; }
@@ -263,14 +273,14 @@ public sealed class TilePanel : Panel
     public double Gap { get; set; } = 4;
     public int Columns { get; private set; } = 1;
 
-    private int CountColumns(double width) => double.IsInfinity(width) ? Math.Max(1, InternalChildren.Count) : Math.Max(1, (int)((width + Gap) / (MinTileWidth + Gap)));
+    private int CountColumns(double width) => double.IsInfinity(width) ? Math.Max(1, Children.Count) : Math.Max(1, (int)((width + Gap) / (MinTileWidth + Gap)));
 
     protected override Size MeasureOverride(Size available)
     {
         Columns = CountColumns(available.Width);
         var width = double.IsInfinity(available.Width) ? MinTileWidth : (available.Width - Gap * (Columns - 1)) / Columns;
-        foreach (UIElement child in InternalChildren) child.Measure(new Size(width, TileHeight));
-        var rows = (InternalChildren.Count + Columns - 1) / Columns;
+        foreach (UIElement child in Children) child.Measure(new Size(width, TileHeight));
+        var rows = (Children.Count + Columns - 1) / Columns;
         return new Size(double.IsInfinity(available.Width) ? Columns * (MinTileWidth + Gap) : available.Width, rows == 0 ? 0 : rows * TileHeight + (rows - 1) * Gap);
     }
 
@@ -278,8 +288,8 @@ public sealed class TilePanel : Panel
     {
         Columns = CountColumns(final.Width);
         var width = (final.Width - Gap * (Columns - 1)) / Columns;
-        for (var i = 0; i < InternalChildren.Count; i++)
-            InternalChildren[i].Arrange(new Rect(i % Columns * (width + Gap), i / Columns * (TileHeight + Gap), width, TileHeight));
+        for (var i = 0; i < Children.Count; i++)
+            Children[i].Arrange(new Rect(i % Columns * (width + Gap), i / Columns * (TileHeight + Gap), width, TileHeight));
         return final;
     }
 }

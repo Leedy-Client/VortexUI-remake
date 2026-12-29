@@ -10,13 +10,16 @@ public static class AppFiles
 {
     private static readonly Lazy<string> LazyAssets = new(PrepareAssets);
 
-    /// <summary>Ordner mit den Unterordnern Wallpapers und Web.</summary>
+    /// <summary>Ordner mit den Unterordnern Wallpapers, Web, Icons und Legal.</summary>
     public static string Assets => LazyAssets.Value;
 
     private static readonly List<string> Embedded = [.. Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(n => n.StartsWith("Assets/", StringComparison.Ordinal))];
 
     /// <summary>Steckt alles in einer einzigen EXE? Dann zählen Dateien daneben nicht, sie können von einer älteren Ausgabe übrig sein.</summary>
     public static bool IsSingleFile => Embedded.Count > 0;
+
+    /// <summary>Symbol für Titelleiste und Taskleiste.</summary>
+    public static ImageSource WindowIcon => System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Assets/vortex.ico"));
 
     private static string PrepareAssets()
     {

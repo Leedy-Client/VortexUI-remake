@@ -36,7 +36,7 @@ public sealed class DiscordWidget : Widget
 
         _mic = Ui.Icon("\uE720", () => _ = Discord.ToggleMuteAsync(), "Mikrofon", 16, 38);
         _deaf = Ui.Icon("\uE7F6", () => _ = Discord.ToggleDeafAsync(), "Ton", 16, 38);
-        _sound = Ui.Icon("\uE767", () => { if (Discord.Volume is { } v) Discord.SetVolumeMuted(!v.Muted); }, "Discord in Windows stummschalten", 15, 34);
+        _sound = Ui.Icon("\uE767", () => { if (Discord.Volume is { } v) Discord.SetVolumeMuted(!v.Muted); }, $"Discord in {Os.Name} stummschalten", 15, 34);
         _hangUp = Ui.Icon("\uE778", () => _ = Discord.HangUpAsync(), "Auflegen", 17, 40);
         _hangUp.Res(Control.BackgroundProperty, "DangerBrush").Foreground = Brushes.White;
         AutomationProperties.SetName(_volume, "Lautstärke von Discord");
@@ -215,7 +215,7 @@ public sealed class DiscordWidget : Widget
         if (!_volume.IsMouseCaptureWithin && Environment.TickCount64 - _touched > 1200) _volume.Value = Math.Round(v.Level * 100);
         _loading = false;
         _volume.Opacity = v.Muted ? 0.45 : 1;
-        Show(_sound, VolumeControl.Glyph(new VolumeState(true, v.Level, v.Muted, "")), v.Muted, v.Muted ? "Discord in Windows wieder laut" : "Discord in Windows stummschalten");
+        Show(_sound, VolumeControl.Glyph(new VolumeState(true, v.Level, v.Muted, "")), v.Muted, v.Muted ? $"Discord in {Os.Name} wieder laut" : $"Discord in {Os.Name} stummschalten");
     }
 
     /// <summary>In einem flachen Widget bleiben nur Kopf und Bedienung.</summary>
@@ -320,7 +320,7 @@ public sealed class DiscordWidget : Widget
             try
             {
                 if (await _discord.AvatarAsync(person) is not { } image || _shown != wanted) return;
-                _face.Fill = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+                _face.Fill = Paint.Picture(image);
                 _initial.Visibility = Visibility.Collapsed;
             }
             catch (Exception ex) { Log.Warn("Profilbild: " + ex.Message); }

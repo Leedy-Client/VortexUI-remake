@@ -69,7 +69,7 @@ public sealed class BuilderInspector : Border
             Slider("Deckkraft", 0, 1, 0.05, () => w.BackgroundOpacity, v => w.BackgroundOpacity = v, Percent);
             Slider("Runde Ecken", 0, 80, 1, () => w.Radius, v => w.Radius = v, Pixels);
         }
-        Note("Tipp: Element anklicken, um es zu bearbeiten. Strg+Klick wählt mehrere. Alt schaltet das Einrasten ab, Umschalt hält das Seitenverhältnis. Mausrad zoomt.");
+        Note($"Tipp: Element anklicken, um es zu bearbeiten. {Os.Control}+Klick wählt mehrere. Alt schaltet das Einrasten ab, Umschalt hält das Seitenverhältnis. Mausrad zoomt.");
     }
 
     // ---------------------------------------------------------------- Element
@@ -279,6 +279,6 @@ public sealed class BuilderInspector : Border
         Actions(Ui.Row(2, Ui.Icon("\uE8E4", () => _window.Align(0, null), "Links", 14, 34), Ui.Icon("\uE8E3", () => _window.Align(0.5, null), "Waagerecht mittig", 14, 34), Ui.Icon("\uE8E2", () => _window.Align(1, null), "Rechts", 14, 34),
             Ui.Icon("\uE74A", () => _window.Align(null, 0), "Oben", 14, 34), Ui.Icon("\uECE9", () => _window.Align(null, 0.5), "Senkrecht mittig", 14, 34), Ui.Icon("\uE74B", () => _window.Align(null, 1), "Unten", 14, 34)));
         Actions(Ui.Row(2, Ui.Icon("\uE70E", () => _window.MoveLayer(1), "Eine Ebene nach vorn", 12, 34), Ui.Icon("\uE70D", () => _window.MoveLayer(-1), "Eine Ebene nach hinten", 12, 34),
-            Ui.Icon("\uE8C8", _window.DuplicateSelection, "Duplizieren (Strg+D)", 14, 34), Ui.Icon("\uE74D", _window.DeleteSelection, "Löschen (Entf)", 14, 34)));
+            Ui.Icon("\uE8C8", _window.DuplicateSelection, $"Duplizieren ({Os.Control}+D)", 14, 34), Ui.Icon("\uE74D", _window.DeleteSelection, "Löschen (Entf)", 14, 34)));
     }
 }

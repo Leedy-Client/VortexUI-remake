@@ -41,7 +41,7 @@ public sealed class SvgImage
 
         var group = new DrawingGroup { ClipGeometry = new RectangleGeometry(view) };
         // Unsichtbare Fläche in Größe der Zeichenfläche, sonst ginge der Rand um das Motiv verloren.
-        group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(view)));
+        group.Children.Add(new GeometryDrawing { Brush = Brushes.Transparent, Geometry = new RectangleGeometry(view) });
         var style = Style(root, new Dictionary<string, string> { ["fill"] = "#000000", ["stroke"] = "none", ["stroke-width"] = "1" });
         foreach (var child in root.Elements()) Draw(child, style, group, 0);
         if (group.Children.Count == 1) throw new InvalidDataException(Missing.Count > 0 ? $"Die Datei besteht nur aus Inhalten, die VortexUI nicht darstellen kann ({string.Join(", ", Missing)})." : "Die Datei enthält keine sichtbaren Formen.");
@@ -127,10 +127,10 @@ public sealed class SvgImage
                 }
                 if (style.GetValueOrDefault("visibility") is "hidden" or "collapse") return;
                 var bounds = geometry.Bounds;
-                var fill = Paint(style, "fill", bounds);
+                var fill = BrushOf(style, "fill", bounds);
                 var pen = Stroke(style, bounds);
                 if (fill is null && pen is null) return;
-                group.Children.Add(new GeometryDrawing(fill, pen, geometry));
+                group.Children.Add(new GeometryDrawing { Brush = fill, Pen = pen, Geometry = geometry });
                 break;
         }
         if (group.Children.Count == 0) return;
@@ -155,15 +155,15 @@ public sealed class SvgImage
             case "rect":
                 double w = N("width"), h = N("height"), rx = N("rx", N("ry")), ry = N("ry", N("rx"));
                 return new RectangleGeometry(new Rect(N("x"), N("y"), Math.Max(0, w), Math.Max(0, h)), Math.Min(rx, w / 2), Math.Min(ry, h / 2));
-            case "circle": return new EllipseGeometry(new Point(N("cx"), N("cy")), N("r"), N("r"));
-            case "ellipse": return new EllipseGeometry(new Point(N("cx"), N("cy")), N("rx"), N("ry"));
+            case "circle": return new EllipseGeometry { Center = new Point(N("cx"), N("cy")), RadiusX = N("r"), RadiusY = N("r") };
+            case "ellipse": return new EllipseGeometry { Center = new Point(N("cx"), N("cy")), RadiusX = N("rx"), RadiusY = N("ry") };
             case "line": return new LineGeometry(new Point(N("x1"), N("y1")), new Point(N("x2"), N("y2")));
             case "polyline" or "polygon":
                 var points = SvgText.Numbers(e.Attribute("points")?.Value);
                 if (points.Count < 4) return new GeometryGroup();
                 var figure = new PathFigure { StartPoint = new Point(points[0], points[1]), IsClosed = e.Name.LocalName == "polygon" };
-                for (var i = 2; i + 1 < points.Count; i += 2) figure.Segments.Add(new LineSegment(new Point(points[i], points[i + 1]), true));
-                return new PathGeometry([figure]) { FillRule = style.GetValueOrDefault(rule) == "evenodd" ? FillRule.EvenOdd : FillRule.Nonzero };
+                for (var i = 2; i + 1 < points.Count; i += 2) figure.Segments!.Add(new LineSegment { Point = new Point(points[i], points[i + 1]) });
+                return new PathGeometry { Figures = [figure], FillRule = style.GetValueOrDefault(rule) == "evenodd" ? FillRule.EvenOdd : FillRule.Nonzero };
             default: return null;
         }
     }
@@ -178,7 +178,7 @@ public sealed class SvgImage
             var source = child.Name.LocalName == "use" ? Reference(child) : child;
             if (source is null || Shape(source, Style(source, new Dictionary<string, string>()), "clip-rule") is not { } shape) continue;
             var matrix = Transform(child.Attribute("transform")?.Value);
-            if (!matrix.IsIdentity) { shape = shape.CloneCurrentValue(); shape.Transform = new MatrixTransform(matrix); }
+            if (!matrix.IsIdentity) { shape = shape.Clone(); shape.Transform = new MatrixTransform(matrix); }
             result.Children.Add(shape);
         }
         return result;
@@ -189,7 +189,7 @@ public sealed class SvgImage
     private static string? Url(string? value) =>
         value is not null && value.StartsWith("url(", StringComparison.Ordinal) && value.IndexOf(')') is > 4 and var end && value[4..end].Trim('\'', '"', ' ') is ['#', .. var id] ? id : null;
 
-    private Brush? Paint(IReadOnlyDictionary<string, string> style, string key, Rect bounds)
+    private Brush? BrushOf(IReadOnlyDictionary<string, string> style, string key, Rect bounds)
     {
         var value = style.GetValueOrDefault(key, "none").Trim();
         var opacity = Math.Clamp(Get(style, key + "-opacity", 1), 0, 1);
@@ -201,8 +201,7 @@ public sealed class SvgImage
             brush = _ids.GetValueOrDefault(id) is { } source ? Gradient(source, bounds) : _theme(id) ?? (value.IndexOf(')') is var end && value[(end + 1)..].Trim() is { Length: > 0 } rest ? Solid(rest) : null);
         else brush = Solid(value);
         if (brush is null || opacity >= 1) return brush;
-        brush = brush.Clone();
-        brush.Opacity *= opacity;
+        brush = Paint.Fade(brush, opacity);
         brush.Freeze();
         return brush;
     }
@@ -219,7 +218,7 @@ public sealed class SvgImage
     private Pen? Stroke(IReadOnlyDictionary<string, string> style, Rect bounds)
     {
         var width = Get(style, "stroke-width", 1);
-        if (width <= 0 || Paint(style, "stroke", bounds) is not { } brush) return null;
+        if (width <= 0 || BrushOf(style, "stroke", bounds) is not { } brush) return null;
         var cap = style.GetValueOrDefault("stroke-linecap") switch { "round" => PenLineCap.Round, "square" => PenLineCap.Square, _ => PenLineCap.Flat };
         var pen = new Pen(brush, width)
         {
@@ -239,13 +238,13 @@ public sealed class SvgImage
         var chain = new List<XElement> { e };
         while (chain.Count < 8 && Reference(chain[^1]) is { } next && !chain.Contains(next)) chain.Add(next);
         string? A(string name) => chain.Select(x => x.Attribute(name)?.Value).FirstOrDefault(x => x is not null);
-        var stops = new GradientStopCollection();
+        var stops = new List<GradientStop>();
         var last = 0.0;
         foreach (var stop in chain.Select(x => x.Elements().Where(s => s.Name.LocalName == "stop").ToList()).FirstOrDefault(s => s.Count > 0) ?? [])
         {
             var style = Style(stop, new Dictionary<string, string>());
             var color = style.GetValueOrDefault("stop-color", "black") is "currentColor" && _theme("currentColor") is SolidColorBrush own ? own.Color : ParseColor(style.GetValueOrDefault("stop-color", "black")) ?? Colors.Black;
-            color.A = (byte)(color.A * Math.Clamp(Get(style, "stop-opacity", 1), 0, 1));
+            color = ThemeService.WithAlpha(color, (byte)(color.A * Math.Clamp(Get(style, "stop-opacity", 1), 0, 1)));
             last = Math.Max(last, Math.Clamp(Length(style.GetValueOrDefault("offset"), 1, 0), 0, 1));
             stops.Add(new GradientStop(color, last));
         }
@@ -255,9 +254,8 @@ public sealed class SvgImage
         if (!user && (bounds.Width <= 0 || bounds.Height <= 0)) return ThemeService.Solid(stops[^1].Color);
         double N(string name, double fallback) => Length(A(name), 1, fallback);
         GradientBrush brush = e.Name.LocalName == "linearGradient"
-            ? new LinearGradientBrush(stops, new Point(N("x1", 0), N("y1", 0)), new Point(N("x2", 1), N("y2", 0)))
-            : new RadialGradientBrush(stops) { Center = new Point(N("cx", 0.5), N("cy", 0.5)), GradientOrigin = new Point(N("fx", N("cx", 0.5)), N("fy", N("cy", 0.5))), RadiusX = N("r", 0.5), RadiusY = N("r", 0.5) };
-        brush.MappingMode = BrushMappingMode.Absolute;
+            ? Paint.Linear(stops, new Point(N("x1", 0), N("y1", 0)), new Point(N("x2", 1), N("y2", 0)), absolute: true)
+            : Paint.Radial(stops, new Point(N("fx", N("cx", 0.5)), N("fy", N("cy", 0.5))), N("r", 0.5), new Point(N("cx", 0.5), N("cy", 0.5)), absolute: true);
         var matrix = Transform(A("gradientTransform"));
         if (!user) matrix *= new Matrix(bounds.Width, 0, 0, bounds.Height, bounds.X, bounds.Y);
         if (!matrix.IsIdentity) brush.Transform = new MatrixTransform(matrix);
@@ -278,11 +276,14 @@ public sealed class SvgImage
             switch (match.Groups[1].Value)
             {
                 case "matrix" when n.Count == 6: m = new Matrix(n[0], n[1], n[2], n[3], n[4], n[5]); break;
-                case "translate": m.Translate(V(0), V(1)); break;
-                case "scale": m.Scale(V(0, 1), V(1, V(0, 1))); break;
-                case "rotate": m.RotateAt(V(0), V(1), V(2)); break;
-                case "skewX": m.Skew(V(0), 0); break;
-                case "skewY": m.Skew(0, V(0)); break;
+                case "translate": m = new Matrix(1, 0, 0, 1, V(0), V(1)); break;
+                case "scale": m = new Matrix(V(0, 1), 0, 0, V(1, V(0, 1)), 0, 0); break;
+                case "rotate":
+                    var (sin, cos) = Math.SinCos(V(0) * Math.PI / 180);
+                    m = new Matrix(cos, sin, -sin, cos, V(1) * (1 - cos) + V(2) * sin, V(2) * (1 - cos) - V(1) * sin);
+                    break;
+                case "skewX": m = new Matrix(1, 0, Math.Tan(V(0) * Math.PI / 180), 1, 0, 0); break;
+                case "skewY": m = new Matrix(1, Math.Tan(V(0) * Math.PI / 180), 0, 1, 0, 0); break;
             }
             result = m * result; // Rechts stehende Angaben wirken zuerst.
         }

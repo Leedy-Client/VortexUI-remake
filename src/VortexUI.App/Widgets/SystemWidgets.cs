@@ -20,7 +20,7 @@ public sealed class SystemWidget : Widget
             row.Height = 27;
             list.Children.Add(row);
         }
-        Rows(16, (Ui.Auto, Header("\uE9D9", "System", Ui.Icon("\uE712", () => SystemLinks.TaskManager.Open(), "Task-Manager öffnen", 14, 30))), (Ui.Star, _graph), (Ui.Auto, list));
+        Rows(16, (Ui.Auto, Header("\uE9D9", "System", Ui.Icon("\uE712", () => SystemLinks.TaskManager.Open(), $"{Os.TaskManager} öffnen", 14, 30))), (Ui.Star, _graph), (Ui.Auto, list));
     }
 
     public override void Start() => App.Metrics.Updated += OnMetrics;
@@ -63,13 +63,13 @@ public sealed class SystemInfoWidget : Widget
             _list.Children.Add(row);
         }
         Row("Computer", Ui.Text(info.ComputerName, 12.5));
-        Row("Windows", Ui.Text(info.Windows, 12.5));
+        Row(Os.Name, Ui.Text(info.Windows, 12.5));
         Row("Prozessor", Ui.Text(info.Cpu, 12.5));
         Row("Grafik", Ui.Text(info.Gpu, 12.5));
         Row("Speicher", Ui.Text(info.Memory, 12.5));
         Row("Laufzeit", _uptime);
         _list.Children.Add(_drives);
-        Rows(16, (Ui.Auto, Header("\uE946", "Dieser PC")), (Ui.Star, new Border { Margin = new Thickness(0, 8, 0, 0), Child = Ui.Scroll(_list) }));
+        Rows(16, (Ui.Auto, Header("\uE946", $"Dieser {Os.Machine}")), (Ui.Star, new Border { Margin = new Thickness(0, 8, 0, 0), Child = Ui.Scroll(_list) }));
         _timer.Tick += (_, _) => Update();
     }
 
@@ -123,7 +123,7 @@ public sealed class BatteryWidget : Widget
     public static string Glyph(BatteryState b) => !b.Present || b.Charging && b.Percent >= 90 ? "\uE83E" : b.Percent >= 100 ? "\uE83F"
         : ((char)((b.Charging ? 0xE85A : 0xE850) + Math.Max(0, b.Percent / 10))).ToString();
 
-    public static string Describe(BatteryState b) => !b.Present ? "Dieser PC hat keinen Akku"
+    public static string Describe(BatteryState b) => !b.Present ? $"Dieser {Os.Machine} hat keinen Akku"
         : b.Charging ? "Wird geladen" : b.OnAc ? "Netzbetrieb"
         : b.Remaining is { } r ? $"Noch etwa {(int)r.TotalHours} Std {r.Minutes} Min" : "Akkubetrieb";
 
@@ -171,7 +171,7 @@ public sealed class VolumeControl : StackPanel
         System.Windows.Automation.AutomationProperties.SetName(_slider, "Hauptlautstärke");
         _slider.ValueChanged += (_, _) => { if (!_loading) _app?.Audio.SetLevel(_slider.Value / 100); };
         Background = Brushes.Transparent;
-        MouseWheel += (_, e) => { _app?.Audio.SetLevel(_slider.Value / 100 + Math.Sign(e.Delta) * 0.02); e.Handled = true; };
+        this.MouseWheel += (_, e) => { _app?.Audio.SetLevel(_slider.Value / 100 + Math.Sign(e.Delta) * 0.02); e.Handled = true; };
     }
 
     public void Start(VortexHost app) { _app = app; app.Audio.Changed += OnChanged; Update(); }

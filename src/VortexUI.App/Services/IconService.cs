@@ -101,7 +101,7 @@ public sealed class IconService
 
     private static ImageSource? _fallback;
 
-    private static ImageSource Fallback
+    public static ImageSource Fallback
     {
         get
         {

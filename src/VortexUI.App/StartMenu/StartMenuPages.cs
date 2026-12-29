@@ -1,8 +1,4 @@
-using System.Runtime.InteropServices;
-using System.Security.Principal;
-using System.Text;
 using System.Windows.Input;
-using Microsoft.Win32;
 
 namespace VortexUI.App;
 
@@ -91,8 +87,7 @@ public sealed class StartMenuPages(VortexHost host, StartMenuWindow menu)
         var label = Ui.Text(name, 11.5);
         label.TextAlignment = TextAlignment.Center;
         label.HorizontalAlignment = HorizontalAlignment.Center;
-        label.TextWrapping = TextWrapping.Wrap;
-        label.MaxHeight = 31;
+        Ui.TwoLines(label);
         var tile = Ui.Button(Ui.Column(8, Icon(id, pin?.CustomIcon, 38), label), () => menu.Launch(() => Launcher.StartId(id, name)), "GhostButton", name);
         tile.ToolTip = null;
         tile.Padding = new Thickness(4, 9, 4, 2);
@@ -126,9 +121,9 @@ public sealed class StartMenuPages(VortexHost host, StartMenuWindow menu)
         var menuPin = pin ?? pins.Find(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
         var context = new ContextMenu();
         context.Items.Add(Ui.MenuItem("Öffnen", "\uE8A7", () => menu.Launch(() => Launcher.StartId(id, name))));
-        context.Items.Add(Ui.MenuItem("Als Administrator ausführen", "\uE7EF", () => menu.Launch(() => Launcher.StartId(id, name, asAdmin: true))));
-        if (AppCatalog.FindById(id)?.TargetPath is { } path && File.Exists(path))
-            context.Items.Add(Ui.MenuItem("Dateipfad öffnen", "\uE838", () => menu.Launch(() => Launcher.Open("explorer.exe", name, $"/select,\"{path}\""))));
+        if (!Os.IsMac) context.Items.Add(Ui.MenuItem("Als Administrator ausführen", "\uE7EF", () => menu.Launch(() => Launcher.StartId(id, name, asAdmin: true))));
+        if (AppCatalog.FindById(id)?.TargetPath is { } path && Path.Exists(path))
+            context.Items.Add(Ui.MenuItem(Os.Pick("Dateipfad öffnen", "Im Finder zeigen"), "\uE838", () => menu.Launch(() => Launcher.Open("explorer.exe", name, $"/select,\"{path}\""))));
         context.Items.Add(new Separator());
         context.Items.Add(Ui.MenuItem(menuPin is null ? "An Startmenü anheften" : "Vom Startmenü lösen", menuPin is null ? "\uE718" : "\uE77A", () => Pins.Toggle(settings, SettingsSection.StartMenu, pins, id, name)));
         var inBar = Pins.Contains(bar, id);
@@ -141,6 +136,7 @@ public sealed class StartMenuPages(VortexHost host, StartMenuWindow menu)
             context.Items.Add(Ui.MenuItem("Eigenes Symbol wählen …", "\uE8B9", () => { if (Form.PickImage(null) is { } file) { menuPin.CustomIcon = file; settings.Notify(SettingsSection.StartMenu); } }));
             if (menuPin.CustomIcon is not null) context.Items.Add(Ui.MenuItem("Originalsymbol verwenden", "\uE777", () => { menuPin.CustomIcon = null; settings.Notify(SettingsSection.StartMenu); }));
         }
+        if (Os.IsMac) return context; // Programme entfernt man auf dem Mac im Finder.
         context.Items.Add(new Separator());
         context.Items.Add(Ui.MenuItem("Deinstallieren …", "\uE74D", () => menu.Launch(() => Launcher.Open("ms-settings:appsfeatures"))));
         return context;
@@ -178,7 +174,7 @@ public sealed class StartMenuPages(VortexHost host, StartMenuWindow menu)
             foreach (var link in links) panel.Children.Add(LinkRow(link.Name, link.Glyph, () => menu.Launch(link.Open)));
             root.Children.Add(panel);
         }
-        Section("Windows-Werkzeuge", SystemLinks.Main);
+        Section($"{Os.Name}-Werkzeuge", SystemLinks.Main);
         Section("Weitere Werkzeuge und Einstellungen", SystemLinks.More);
         return Ui.Scroll(root);
     }
@@ -229,12 +225,12 @@ public sealed class StartMenuPages(VortexHost host, StartMenuWindow menu)
         else if (_hits.Count == 0) root.Children.Add(Hint("Keine Treffer."));
 
         root.Children.Add(Heading("Weitersuchen"));
-        Register(root, LinkRow($"„{text}“ in der Windows-Suche öffnen", "\uE721", () => menu.Launch(() => WindowsSearch(text))), _ => WindowsSearch(text));
+        Register(root, LinkRow($"„{text}“ in der {Os.Search} öffnen", "\uE721", () => menu.Launch(() => WindowsSearch(text))), _ => WindowsSearch(text));
         Highlight();
         return Ui.Scroll(root);
     }
 
-    private static void WindowsSearch(string text) => Launcher.Open("ms-search:query=" + Uri.EscapeDataString(text), "Windows-Suche");
+    private static void WindowsSearch(string text) => Launcher.Open("ms-search:query=" + Uri.EscapeDataString(text), Os.Search);
 
     private async void SearchFiles(string text, StackPanel target, StackPanel root)
     {
@@ -257,7 +253,7 @@ public sealed class StartMenuPages(VortexHost host, StartMenuWindow menu)
                     e.Handled = true;
                     var context = new ContextMenu();
                     context.Items.Add(Ui.MenuItem("Öffnen", "\uE8A7", () => menu.Launch(() => Launcher.Open(hit.Path, hit.Name))));
-                    context.Items.Add(Ui.MenuItem("Dateipfad öffnen", "\uE838", () => menu.Launch(() => Launcher.Open("explorer.exe", hit.Name, $"/select,\"{hit.Path}\""))));
+                    context.Items.Add(Ui.MenuItem(Os.Pick("Dateipfad öffnen", "Im Finder zeigen"), "\uE838", () => menu.Launch(() => Launcher.Open("explorer.exe", hit.Name, $"/select,\"{hit.Path}\""))));
                     Ui.OpenMenu(context, row);
                 };
                 Register(target, row, _ => Launcher.Open(hit.Path, hit.Name), beforeLast: true);
@@ -287,9 +283,9 @@ public sealed class StartMenuPages(VortexHost host, StartMenuWindow menu)
         var name = split < 0 ? expanded : expanded[..split];
         var arguments = split < 0 ? null : expanded[(split + 1)..];
         if (name.Length < 2 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
-        var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+        var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
         foreach (var folder in folders)
-            foreach (var extension in Path.HasExtension(name) ? new[] { "" } : [".exe", ".msc", ".cpl", ".cmd", ".bat"])
+            foreach (var extension in Path.HasExtension(name) || Os.IsMac ? new[] { "" } : [".exe", ".msc", ".cpl", ".cmd", ".bat"])
             {
                 string file;
                 try { file = Path.Combine(folder.Trim('"'), name + extension); } catch (ArgumentException) { continue; }
@@ -320,33 +316,5 @@ public sealed class StartMenuPages(VortexHost host, StartMenuWindow menu)
         if (_selected >= _hits.Count) return;
         var hit = _hits[_selected];
         menu.Launch(() => hit.Open(asAdmin));
-    }
-}
-
-public static class UserInfo
-{
-    [DllImport("secur32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetUserNameExW")]
-    private static extern bool GetUserNameEx(int format, StringBuilder name, ref uint size);
-
-    public static string DisplayName { get; } = ReadName();
-    public static ImageSource? Picture { get; } = ReadPicture();
-
-    private static string ReadName()
-    {
-        uint size = 256;
-        var text = new StringBuilder((int)size);
-        return GetUserNameEx(3 /* NameDisplay */, text, ref size) && text.Length > 0 ? text.ToString() : Environment.UserName is { Length: > 0 } user ? user : "Benutzer";
-    }
-
-    private static ImageSource? ReadPicture()
-    {
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\AccountPicture\Users\{WindowsIdentity.GetCurrent().User?.Value}");
-            foreach (var name in new[] { "Image96", "Image192", "Image64" })
-                if (key?.GetValue(name) is string path && File.Exists(path)) return IconService.LoadFile(path, 96);
-        }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { }
-        return null;
     }
 }

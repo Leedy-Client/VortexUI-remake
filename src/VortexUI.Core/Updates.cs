@@ -14,8 +14,8 @@ public sealed class ReleaseChange
 }
 
 /// <summary>
-/// Eine herunterladbare Datei. Kind: "exe" für die einzelne Datei, "msi" für den Installer, "patch" für einen Unterschied, aus dem die EXE entsteht.
-/// Versionen vor 0.5.0 kennen "patch" nicht und überlesen es.
+/// Eine herunterladbare Datei. Kind: "exe" für die einzelne Datei, "msi" für den Installer, "patch" für einen Unterschied, aus dem die EXE entsteht,
+/// "mac-x64" und "mac-arm64" für das Programmpaket auf dem Mac. Versionen, die eine Art nicht kennen, überlesen sie.
 /// </summary>
 public sealed class ReleaseFile
 {
@@ -167,7 +167,7 @@ public static class UpdatePolicy
     public static bool ShouldNotify(UpdateSettings settings, UpdateState state, string version, DateTime nowUtc) =>
         settings.Notify && !state.Skipped.Contains(version) && !state.Failed.Contains(version) && (state.RemindVersion != version || nowUtc >= state.RemindAfterUtc);
 
-    public static bool IsFolder(string source) => source.Length > 2 && (source[1] == ':' && source[2] is '\\' or '/' || source.StartsWith(@"\\", StringComparison.Ordinal));
+    public static bool IsFolder(string source) => source.Length > 2 && (source[1] == ':' && source[2] is '\\' or '/' || source.StartsWith(@"\\", StringComparison.Ordinal) || OperatingSystem.IsMacOS() && source[0] == '/');
 
     /// <summary>Erlaubt sind https-Adressen und Ordner. Unverschlüsselt nur auf dem eigenen Rechner.</summary>
     public static bool IsValidSource(string source) =>

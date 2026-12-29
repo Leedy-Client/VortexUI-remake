@@ -21,7 +21,7 @@ public static class WidgetRegistry
         new("music", "Musiksteuerung", "Spotify, Browser und andere Player", "\uE8D6", 420, 160, 300, 110, () => new MusicWidget(), WidgetCategory.Music, "spotify player wiedergabe song titel"),
         new("system", "Auslastung", "CPU, RAM und GPU mit Verlauf", "\uE9D9", 384, 300, 220, 170, () => new SystemWidget(), WidgetCategory.System, "cpu ram gpu leistung"),
         new("quickaccess", "Schnellzugriff", "Ordner, Programme und Dateien", "\uE734", 340, 300, 160, 120, () => new QuickAccessWidget(), WidgetCategory.Tools, "ordner verknüpfung programme starten"),
-        new("desktopfiles", "Desktop-Dateien", "Inhalt deines Windows-Desktops", "\uE8FC", 420, 320, 200, 160, () => new DesktopFilesWidget(), WidgetCategory.Tools, "dateien ordner"),
+        new("desktopfiles", "Desktop-Dateien", Os.Pick("Inhalt deines Windows-Desktops", "Dateien auf deinem Schreibtisch"), "\uE8FC", 420, 320, 200, 160, () => new DesktopFilesWidget(), WidgetCategory.Tools, "dateien ordner"),
         new("notes", "Notizen", "Freier Text, wird automatisch gespeichert", "\uE70B", 340, 280, 180, 120, () => new NotesWidget(), WidgetCategory.Tools, "text merken zettel"),
         new("todo", "To-Do", "Aufgaben zum Abhaken", "\uE73A", 384, 290, 220, 160, () => new TodoWidget(), WidgetCategory.Tools, "aufgaben liste"),
         new("discord", "Discord-Anruf", "Wer im Gespräch ist, stummschalten, Lautstärke, auflegen", "\uE717", 384, 340, 250, 124, () => new DiscordWidget(), WidgetCategory.Tools, "discord anruf telefon call sprachkanal voice mikrofon stumm mute auflegen"),
@@ -30,7 +30,9 @@ public static class WidgetRegistry
         new("network", "Netzwerkstatus", "Verbindung und Datenrate", "\uE968", 384, 170, 240, 130, () => new NetworkWidget()),
         new("music.lyrics", "Live-Lyrics", "Liedtext läuft synchron zur Musik mit", "\uE8D2", 520, 420, 260, 64, () => new LyricsWidget(), WidgetCategory.Music, "songtext text karaoke spotify"),
         new("music.cover", "Albumcover", "Großes Cover mit Bedienung beim Überfahren", "\uE93C", 320, 320, 120, 120, () => new CoverWidget(), WidgetCategory.Music, "bild player spotify"),
+#if !MAC
         new("music.visualizer", "Visualizer", "Klangspektrum als Balken, Welle oder Kreis", "\uE9E9", 460, 180, 140, 80, () => new VisualizerWidget(), WidgetCategory.Music, "spektrum equalizer musik"),
+#endif
         new("timer.countdown", "Countdown", "Timer mit Ring, Alarm und Vorlagen", "\uE916", 280, 330, 170, 170, () => new CountdownWidget(), WidgetCategory.Tools, "timer wecker kurzzeit alarm"),
         new("timer.stopwatch", "Stoppuhr", "Zeit messen, mit Runden", "\uE823", 300, 260, 200, 110, () => new StopwatchWidget(), WidgetCategory.Tools, "timer zeit runden"),
         new("timer.pomodoro", "Pomodoro", "Fokuszeiten und Pausen im Wechsel", "\uE81E", 280, 300, 170, 170, () => new PomodoroWidget(), WidgetCategory.Tools, "timer konzentration lernen arbeiten"),
@@ -43,10 +45,15 @@ public static class WidgetRegistry
         new("steam.launch", "Spielstart", "Ein Spiel als große Startkachel", "\uE768", 460, 270, 240, 90, () => new SteamLaunchWidget(), WidgetCategory.Gaming, "steam spielen starten"),
         new("steam.running", "Aktuelles Spiel", "Was gerade läuft und seit wann", "\uE7FC", 460, 180, 280, 90, () => new SteamRunningWidget(), WidgetCategory.Gaming, "steam läuft"),
         new("steam.achievements", "Erfolge", "Fortschritt je Spiel", "\uE734", 380, 340, 260, 160, () => new SteamAchievementsWidget(), WidgetCategory.Gaming, "steam achievements trophäen"),
+#if !MAC
         new("web.page", "Browser-Widget", "Eine beliebige Webseite direkt auf dem Desktop", "\uE774", 560, 420, 260, 160, () => new WebWidget(), WidgetCategory.Web, "internet seite url website"),
         .. WebPresets.All.Select(p => new WidgetInfo("web.page", p.Name, p.Hint, p.Glyph, 640, 460, 260, 160, () => new WebWidget(), WidgetCategory.Web, "internet website", new Dictionary<string, string> { ["url"] = p.Url, ["name"] = p.Name })),
+#endif
         new("web.links", "Web-Schnellzugriffe", "Webseiten als Kacheln, öffnen im Browser", "\uE71B", 340, 260, 130, 130, () => new WebLinksWidget(), WidgetCategory.Web, "links lesezeichen favoriten"),
         new("web.links", "Lieblingswebseiten", "Lesezeichen als Liste mit Symbol", "\uE735", 320, 340, 130, 130, () => new WebLinksWidget(), WidgetCategory.Web, "links lesezeichen favoriten", new Dictionary<string, string> { ["look"] = "list" }),
+        new("clock.world", "Weltuhr", "Uhrzeit an bis zu sechs Orten", "\uE909", 320, 230, 220, 110, () => new WorldClockWidget(), WidgetCategory.Tools, "zeit zeitzone orte clock"),
+        new("days", "Tage bis …", "Zählt bis zu Urlaub, Geburtstag oder Feiertag", "\uE787", 260, 220, 130, 110, () => new DaysWidget(), WidgetCategory.Tools, "countdown datum termin geburtstag urlaub"),
+        new("clipboard", "Zwischenablage", "Zuletzt kopierte Texte, Klick kopiert sie wieder", "\uE8C8", 340, 320, 200, 140, () => new ClipboardWidget(), WidgetCategory.Tools, "kopieren einfügen verlauf clipboard"),
         new("tools.calculator", "Rechner", "Mit Tastenfeld, Klammern und Prozent", "\uE8EF", 280, 380, 200, 96, () => new CalculatorWidget(), WidgetCategory.Tools, "taschenrechner rechnen mathe calculator"),
         new("creative.image", "Bild", "Eigenes Foto oder Ordner als Diashow", "\uE8B9", 320, 240, 90, 90, () => new ImageWidget(), WidgetCategory.Creative, "foto diashow galerie bilder"),
         new("creative.text", "Text", "Schriftzug, Zitat oder Überschrift", "\uE8D2", 460, 130, 80, 40, () => new TextWidget(), WidgetCategory.Creative, "schrift zitat spruch titel"),
@@ -54,7 +61,7 @@ public static class WidgetRegistry
         new("system.rings", "Auslastung in Ringen", "CPU, RAM und GPU auf einen Blick", "\uEA3A", 420, 160, 90, 90, () => new SystemRingsWidget(), WidgetCategory.System, "cpu ram gpu leistung kreis"),
         new("system.drives", "Laufwerke", "Freier Speicherplatz, Klick öffnet", "\uEDA2", 384, 230, 240, 110, () => new DrivesWidget(), WidgetCategory.System, "festplatte ssd speicher platz"),
         new("system.processes", "Aktivste Programme", "Was gerade CPU oder RAM braucht", "\uE9D9", 384, 250, 280, 150, () => new ProcessesWidget(), WidgetCategory.System, "prozesse task manager last"),
-        new("sysinfo", "Systeminformationen", "Windows, Hardware, Laufzeit, Speicherplatz", "\uE946", 384, 300, 280, 200, () => new SystemInfoWidget()),
+        new("sysinfo", "Systeminformationen", $"{Os.Name}, Hardware, Laufzeit, Speicherplatz", "\uE946", 384, 300, 280, 200, () => new SystemInfoWidget()),
     ];
 
     /// <summary>Platzhalter für alle im Builder gebauten Widgets. Welches gemeint ist, steht in der Option "id".</summary>

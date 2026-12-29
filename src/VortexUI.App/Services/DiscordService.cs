@@ -368,7 +368,7 @@ public sealed class DiscordService : IDisposable
         if (_linking) return;
         if (!CanLink) { _host.ShowSettings("services"); return; }
         if (!VxDialog.Confirm("Mit Discord verbinden?",
-            "Discord fragt dich gleich in seinem eigenen Fenster, ob VortexUI deinen Anruf sehen und steuern darf. Dein Passwort bekommt VortexUI dabei nie.\n\nDanach zeigt das Widget Kanal, Teilnehmer und wer gerade spricht, und du kannst stummschalten und auflegen. Nachrichten liest VortexUI nicht. Profilbilder lädt es von Discords Server. Der Zugang bleibt verschlüsselt auf diesem PC, trennen kannst du ihn jederzeit.", "Weiter zu Discord")) return;
+            $"Discord fragt dich gleich in seinem eigenen Fenster, ob VortexUI deinen Anruf sehen und steuern darf. Dein Passwort bekommt VortexUI dabei nie.\n\nDanach zeigt das Widget Kanal, Teilnehmer und wer gerade spricht, und du kannst stummschalten und auflegen. Nachrichten liest VortexUI nicht. Profilbilder lädt es von Discords Server. {Os.Pick("Der Zugang bleibt verschlüsselt auf diesem PC", "Der Zugang bleibt in deinem Benutzerordner auf diesem Mac")}, trennen kannst du ihn jederzeit.", "Weiter zu Discord")) return;
         _linking = true;
         Error = "";
         State = DiscordState.Waiting;

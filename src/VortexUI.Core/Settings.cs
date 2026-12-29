@@ -50,6 +50,7 @@ public sealed class VortexSettings
     public TimerSettings Timers { get; set; } = new();
     public UpdateSettings Updates { get; set; } = new();
     public AppearanceSettings Appearance { get; set; } = new();
+    public CornerSettings Corners { get; set; } = new();
 
     /// <summary>Bringt von Hand veränderte oder beschädigte Werte in gültige Bereiche.</summary>
     public void Normalize()
@@ -62,6 +63,10 @@ public sealed class VortexSettings
         Taskbar.Opacity = Clamp(Taskbar.Opacity, 0, 1, 0.7);
         Taskbar.IconScale = Clamp(Taskbar.IconScale, 0.35, 0.8, 0.52);
         Taskbar.Pinned ??= [];
+        if (TaskbarSettings.DockOnly) Taskbar.Kind = BarKind.Dock;
+        if (Taskbar.Kind == BarKind.Dock && Taskbar.Edge == DockEdge.Free) Taskbar.Edge = DockEdge.Bottom; // Ein Dock steht immer an einer Kante.
+        Taskbar.Dock ??= new();
+        Taskbar.Dock.Magnify = Clamp(Taskbar.Dock.Magnify, 1, 2.4, 1.7);
         Taskbar.Brand ??= new();
         Taskbar.Brand.Normalize();
         Taskbar.Motion ??= new();
@@ -87,6 +92,10 @@ public sealed class VortexSettings
         Theme.Glass ??= GlassMaterials.Create(GlassMaterial.Purple);
         Theme.Glass.Normalize();
         Theme.Adaptive ??= new();
+        Theme.Schedule ??= new();
+        Theme.Schedule.DayFrom = Clamp(Theme.Schedule.DayFrom, 0, 23.5, 7);
+        Theme.Schedule.NightFrom = Clamp(Theme.Schedule.NightFrom, 0, 23.5, 19);
+        Corners ??= new();
         Lyrics ??= new(); Steam ??= new(); Discord ??= new(); Discord.ClientId = (Discord.ClientId ?? "").Trim(); Timers ??= new(); Updates ??= new(); Appearance ??= new();
         Appearance.Normalize();
         Lyrics.Folder ??= "";
@@ -259,6 +268,12 @@ public sealed class PinnedApp
 
 public sealed class TaskbarSettings
 {
+    /// <summary>Auf dem Mac gibt es nur das Dock.</summary>
+    public static bool DockOnly { get; set; }
+    public BarKind Kind { get; set; }
+    public DockSettings Dock { get; set; } = new();
+    /// <summary>Zusätzliche Leiste am oberen Rand mit Menüs und Status. Nur Windows, auf dem Mac ist das die Menüleiste von macOS.</summary>
+    public bool TopBar { get; set; }
     public DockEdge Edge { get; set; } = DockEdge.Bottom;
     public BarStyle Style { get; set; } = BarStyle.Glass;
     public BarAlignment Alignment { get; set; } = BarAlignment.Start;
@@ -314,6 +329,7 @@ public sealed class ThemeSettings
     public string Font { get; set; } = "Segoe UI Variable Display";
     public GlassSettings Glass { get; set; } = GlassMaterials.Create(GlassMaterial.Purple);
     public AdaptiveSettings Adaptive { get; set; } = new();
+    public ThemeSchedule Schedule { get; set; } = new();
 }
 
 public sealed class AnimationSettings
@@ -342,6 +358,8 @@ public sealed class HotkeySettings
     public string NextLayout { get; set; } = "Ctrl+Alt+Shift+L";
     public string NextWallpaper { get; set; } = "Ctrl+Alt+Shift+W";
     public string OpenSettings { get; set; } = "Ctrl+Alt+Shift+S";
+    /// <summary>Nur unter macOS. Unter Windows öffnet die Windows-Taste das Startmenü.</summary>
+    public string StartMenu { get; set; } = "Ctrl+Shift+Space";
 }
 
 public sealed class MonitorSettings
@@ -357,6 +375,8 @@ public sealed class IntegrationSettings
     public bool TrayIcons { get; set; } = true;
     public bool FileSearch { get; set; } = true;
     public bool WindowsRecents { get; set; } = true;
+    /// <summary>Nur unter macOS: Der Dock des Systems blendet sich aus, solange VortexUI aktiv ist.</summary>
+    public bool HideSystemDock { get; set; } = true;
 }
 
 public sealed class RecoverySettings

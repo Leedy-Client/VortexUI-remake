@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    VortexUI für macOS. Widgets, Einstellungen, Startmenü und Dock kommen aus VortexUI.App. Der Ordner Compat übersetzt die WPF-Namen
+    auf Avalonia, der Ordner Platform ersetzt die Windows-Schicht. .NET 8 und Avalonia 11 sind die letzten Fassungen für macOS 11 (Big Sur).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RuntimeFrameworkVersion>8.0.34</RuntimeFrameworkVersion>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <AssemblyName>VortexUI</AssemblyName>
+    <RootNamespace>VortexUI.App</RootNamespace>
+    <Description>VortexUI – Desktop-Umgebung für macOS</Description>
+    <DefineConstants>$(DefineConstants);MAC</DefineConstants>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Der gemeinsame Quelltext wird in der Windows-Fassung auf Nullwerte und verdeckte Namen geprüft, Avalonia gibt beides etwas anders an. -->
+    <NoWarn>$(NoWarn);CS0108;CS8600;CS8602;CS8604;CS8631</NoWarn>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VortexUI.Mac.Tests" />
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Skia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Native" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VortexUI.Core\VortexUI.Core.csproj" />
+    <Compile Include="..\VortexUI.App\Widgets\*.cs;..\VortexUI.App\Controls\*.cs;..\VortexUI.App\Desktop\*.cs;..\VortexUI.App\Dialogs\*.cs;..\VortexUI.App\Dock\*.cs;..\VortexUI.App\Services\*.cs;..\VortexUI.App\Settings\*.cs;..\VortexUI.App\StartMenu\*.cs;..\VortexUI.App\Builder\*.cs"
+             Exclude="..\VortexUI.App\Controls\Glass.cs;
+                      ..\VortexUI.App\Controls\GlassEffect.cs;
+                      ..\VortexUI.App\Controls\SkinVisual.cs;
+                      ..\VortexUI.App\Controls\Drawn.cs;
+                      ..\VortexUI.App\Controls\MixerControl.cs;
+                      ..\VortexUI.App\Services\AppFiles.cs;
+                      ..\VortexUI.App\Services\AppearanceService.cs;
+                      ..\VortexUI.App\Services\WindowMotionService.cs;
+                      ..\VortexUI.App\Services\UpdateInstaller.cs;
+                      ..\VortexUI.App\Services\WebService.cs;
+                      ..\VortexUI.App\Services\VideoService.cs;
+                      ..\VortexUI.App\Services\IconService.cs;
+                      ..\VortexUI.App\Services\VortexHost.cs;
+                      ..\VortexUI.App\Desktop\DesktopLayer.cs;
+                      ..\VortexUI.App\Desktop\PetalLayer.cs;
+                      ..\VortexUI.App\Desktop\VideoLayer.cs;
+                      ..\VortexUI.App\Desktop\StreamLayer.cs;
+                      ..\VortexUI.App\Settings\AppDesignsPage.cs;
+                      ..\VortexUI.App\Settings\MotionPages.cs;
+                      ..\VortexUI.App\Settings\SystemPages.cs;
+                      ..\VortexUI.App\Widgets\WebWidgets.cs;
+                      ..\VortexUI.App\Widgets\SoundWidgets.cs"
+             LinkBase="Gemeinsam" />
+    <Compile Include="..\VortexUI.App\Taskbar\Pins.cs;..\VortexUI.Platform\MediaState.cs;..\VortexUI.Platform\DiscordPipe.cs" LinkBase="Gemeinsam" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\VortexUI.App\Assets\Wallpapers\*.jpg" Link="Assets\Wallpapers\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="..\VortexUI.App\Assets\Icons\*.*" Exclude="..\VortexUI.App\Assets\Icons\windows.svg" Link="Assets\Icons\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <!-- Entsteht mit tools/mac-symbole.py. -->
+    <AvaloniaResource Include="Assets\Mac\Symbole.ttf" />
+    <Content Include="Assets\Mac\*.png" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="..\..\LICENSE" Link="Assets\Legal\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="..\..\THIRD-PARTY-NOTICES-MAC.txt" Link="Assets\Legal\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <!-- Update-System: öffentlicher Schlüssel der Release-Liste, Versionsverlauf und die eingebaute Release-Quelle. -->
+    <EmbeddedResource Include="..\VortexUI.App\update-schluessel.pem" LogicalName="update-schluessel.pem" />
+    <EmbeddedResource Include="..\VortexUI.App\versionen.json" LogicalName="versionen.json" />
+    <AssemblyMetadata Include="UpdateSource" Value="$(VortexUpdateSource)" />
+    <AssemblyMetadata Include="DiscordClientId" Value="$(VortexDiscordClientId)" />
+  </ItemGroup>
+</Project>

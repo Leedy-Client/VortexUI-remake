@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace VortexUI.App;
@@ -73,7 +74,12 @@ public sealed class WeatherWidget : Widget
         var text = Ui.Column(1, temperature, Ui.Text(WeatherClient.Describe(r.Code), 14), place, detail);
         text.VerticalAlignment = VerticalAlignment.Center;
         text.Margin = new Thickness(20, 0, 0, 0);
-        var now = Ui.Columns((Ui.Auto, WeatherArt.Create(r.Code, r.IsDay, 74)), (Ui.Star, text));
+        // Open-Meteo verlangt den Link direkt neben den Daten.
+        var source = Ui.Button(Ui.Text("Open-Meteo.com", 10, "TextFaintBrush"), () => Launcher.Open("https://open-meteo.com/", "Open-Meteo.com"), "GhostButton", "Wetterdaten: Open-Meteo.com, Lizenz CC BY 4.0");
+        source.Padding = new Thickness(2, 0, 2, 0);
+        var symbol = Ui.Column(0, WeatherArt.Create(r.Code, r.IsDay, 74), source);
+        symbol.VerticalAlignment = VerticalAlignment.Center;
+        var now = Ui.Columns((Ui.Auto, symbol), (Ui.Star, text));
 
         var showForecast = ActualHeight >= 172 && Flag("forecast", true);
         if (!showForecast) { _content.Children.Add(now); return; }
@@ -130,7 +136,7 @@ public sealed class WeatherWidget : Widget
                 results.Children.Add(Ui.Text("Die Ortssuche ist gerade nicht erreichbar.", 12.5, "DangerBrush"));
             }
         }
-        box.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; Search(); } };
+        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Search(); } };
         form.Group("Ort");
         form.Custom(Ui.Column(8, current, Ui.Row(8, box, Ui.Button("Suchen", Search, "CardButton")), results));
         form.Info("Die Wetterdaten kommen von open-meteo.com. Übertragen werden nur dein Suchbegriff und die Koordinaten des gewählten Ortes. Der Standort des PCs wird nicht ermittelt.");
@@ -149,17 +155,17 @@ public static class WeatherArt
     public static FrameworkElement Create(int code, bool day, double size)
     {
         var group = new DrawingGroup();
-        using (var dc = group.Open())
+        using (var dc = Paint.On(group))
         {
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 100, 104));
-            var sun = new RadialGradientBrush(Color.FromRgb(0xFF, 0xE9, 0xA8), Color.FromRgb(0xFF, 0xB0, 0x3A));
-            var moon = new LinearGradientBrush(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xB9, 0xA8, 0xFF), 70);
-            var cloud = new LinearGradientBrush(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xB4, 0xAA, 0xD8), 90);
-            var dark = new LinearGradientBrush(Color.FromRgb(0xA9, 0xA2, 0xC8), Color.FromRgb(0x6E, 0x67, 0x92), 90);
+            var sun = Paint.Radial(Color.FromRgb(0xFF, 0xE9, 0xA8), Color.FromRgb(0xFF, 0xB0, 0x3A));
+            var moon = Paint.Linear(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xB9, 0xA8, 0xFF), 70);
+            var cloud = Paint.Linear(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xB4, 0xAA, 0xD8), 90);
+            var dark = Paint.Linear(Color.FromRgb(0xA9, 0xA2, 0xC8), Color.FromRgb(0x6E, 0x67, 0x92), 90);
 
             void Star(double cx, double cy, double r)
             {
-                if (!day) { dc.PushTransform(new MatrixTransform(r / 30, 0, 0, r / 30, cx - 60 * r / 30, cy - 46 * r / 30)); dc.DrawGeometry(moon, null, Moon); dc.Pop(); return; }
+                if (!day) { dc.PushTransform(Paint.Matrix(r / 30, 0, 0, r / 30, cx - 60 * r / 30, cy - 46 * r / 30)); dc.DrawGeometry(moon, null, Moon); dc.Pop(); return; }
                 var ray = new Pen(new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x5C)), 4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
                 for (var i = 0; i < 8; i++)
                 {

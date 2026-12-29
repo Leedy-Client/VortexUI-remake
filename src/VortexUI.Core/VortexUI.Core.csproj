@@ -1,7 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Reine Logik ohne Windows-Abhängigkeit: Einstellungen, Layouts, Platzierung, Suche. Dadurch testbar. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- net8.0 braucht die Mac-Version, neuere Fassungen laufen nicht auf macOS 11. -->
+    <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
     <RootNamespace>VortexUI.Core</RootNamespace>
   </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <!-- Teilupdates für die Windows-EXE, braucht .NET 9 oder neuer. -->
+    <Compile Remove="FilePatch.cs" />
+  </ItemGroup>
 </Project>

@@ -35,8 +35,8 @@ public sealed class UpdateToast : Window
         _build = () => { _glass.Child = new Border { Child = content(this), Padding = new Thickness(20, 18, 20, 18) }; };
         _build();
         _dismiss = new DispatcherTimer(TimeSpan.FromSeconds(seconds), DispatcherPriority.Background, (_, _) => OnDismiss(), Dispatcher);
-        MouseEnter += (_, _) => _dismiss.Stop();
-        MouseLeave += (_, _) => _dismiss.Start();
+        this.MouseEnter += (_, _) => _dismiss.Stop();
+        this.MouseLeave += (_, _) => _dismiss.Start();
         SizeChanged += (_, _) => Place();
         if (followsState) host.Updates.Changed += OnState;
         host.Updates.ProgressChanged += OnProgress;
@@ -125,20 +125,20 @@ public sealed class UpdateToast : Window
                 panel.Children.Add(Head("VORTEXUI UPDATE", $"Version {release.Version} ist bereit", null));
                 panel.Children.Add(Paragraph(_host.Settings.Current.Updates.AskBeforeInstall
                     ? "Die Datei ist geladen und geprüft. Zum Installieren startet VortexUI neu, deine Einstellungen bleiben erhalten."
-                    : "Du musst nichts tun: Installiert wird von selbst, sobald du fünf Minuten nicht am PC bist. Wenn du magst, geht es auch sofort."));
+                    : $"Du musst nichts tun: Installiert wird von selbst, sobald du fünf Minuten nicht am {Os.Machine} bist. Wenn du magst, geht es auch sofort."));
                 var ready = new WrapPanel { Margin = new Thickness(0, 6, 0, 0), Children = { Button("Neu starten und installieren", Update, "AccentButton"), Button("Später erinnern", Later), Button("Änderungen", Changes) } };
                 if (_host.Settings.Current.Updates.AskBeforeInstall) ready.Children.Add(Button("Künftig automatisch", Always));
                 panel.Children.Add(ready);
                 return panel;
         }
-        panel.Children.Add(Head("VORTEXUI UPDATE AVAILABLE", "Eine neue Version ist verfügbar!", $"Version {release.Version} · {ReleaseNotes.Date(release)} · {ReleaseNotes.Name(release.Kind)}"));
+        panel.Children.Add(Head("VORTEXUI UPDATE", "Eine neue Version ist verfügbar!", $"Version {release.Version} · {ReleaseNotes.Date(release)} · {ReleaseNotes.Name(release.Kind)}"));
         if (updates.Error.Length > 0) panel.Children.Add(Paragraph(updates.Error, "TextBrush"));
         else
         {
             panel.Children.Add(ReleaseNotes.Groups(release.Changes, 12.5, 2).With<UIElement>(e => ((FrameworkElement)e).Margin = new Thickness(0, 14, 0, 0)));
             if (updates.DownloadText.Length > 0) panel.Children.Add(Paragraph("Download: " + updates.DownloadText, "TextFaintBrush"));
         }
-        panel.Children.Add(new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 8, -8, 0), Children = { Button("Jetzt aktualisieren", Update, "AccentButton"), Button("Später erinnern", Later), Button("Dieses Update überspringen", Skip), Button("Änderungsübersicht anzeigen", Changes) } });
+        panel.Children.Add(new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 8, -8, 0), Children = { Button("Jetzt aktualisieren", Update, "AccentButton"), Button("Später erinnern", Later), Button("Überspringen", Skip), Button("Alle Änderungen", Changes) } });
         return panel;
 
         async void Update() { _dismiss.Stop(); await updates.UpdateNowAsync(); if (updates.Phase is not (UpdatePhase.Idle or UpdatePhase.Installing) || updates.Error.Length > 0) return; Close(); }

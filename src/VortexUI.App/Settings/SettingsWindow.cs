@@ -7,16 +7,6 @@ namespace VortexUI.App;
 /// <summary>Kontrollzentrum: Startseite plus alle Einstellungsbereiche. Änderungen wirken sofort.</summary>
 public sealed class SettingsWindow : Window
 {
-    /// <summary>Seiten der Navigation. Ohne Id ist es eine Zwischenüberschrift.</summary>
-    private static readonly (string Id, string Glyph, string Name)[] Entries =
-    [
-        ("home", "\uE80F", "Start"), ("general", "\uE713", "Allgemein"),
-        ("", "", "Desktop"), ("desktop", "\uE8A9", "Desktop"), ("background", "\uE91B", "Hintergrund"), ("widgets", "\uECA5", "Widgets"), ("builder", "\uE70F", "Eigene Widgets"),
-        ("", "", "Leiste und Menü"), ("taskbar", "\uE90E", "Taskleiste"), ("branding", "\uE771", "Startsymbol"), ("taskmotion", "\uE7C9", "Hover-Animationen"), ("startmenu", "\uE71D", "Startmenü"),
-        ("", "", "Aussehen"), ("theme", "\uE790", "Design"), ("glass", "\uEB42", "Glas"), ("animations", "\uE945", "Animationen"), ("windowmotion", "\uE8A7", "Fensteranimationen"), ("apps", "\uECAA", "App-Designs"),
-        ("", "", "System"), ("services", "\uE774", "Dienste"), ("hotkeys", "\uE765", "Tastenkombinationen"), ("monitors", "\uE7F4", "Monitore"), ("integration", "\uE770", "Systemintegration"), ("recovery", "\uEA18", "Wiederherstellung"), ("updates", "\uE895", "Updates"),
-    ];
-
     private readonly VortexHost _host;
     private readonly GlassPanel _glass = new() { Radius = 0, ShowBorder = false, Tint = 0.84 };
     private readonly ContentControl _content = new() { Focusable = false };
@@ -32,7 +22,7 @@ public sealed class SettingsWindow : Window
         _host = host;
         _pages = new SettingsPages(host, this);
         Title = "VortexUI";
-        Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Assets/vortex.ico"));
+        Icon = AppFiles.WindowIcon;
         Width = 1080; Height = 760; MinWidth = 860; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowStyle = WindowStyle.None;
@@ -42,7 +32,7 @@ public sealed class SettingsWindow : Window
         Build();
         LocationChanged += (_, _) => UpdateBackdrop();
         SizeChanged += (_, _) => UpdateBackdrop();
-        StateChanged += (_, _) => { _glass.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0); };
+        StateChanged += (_, _) => { _glass.Margin = new Thickness(WindowState == WindowState.Maximized && !Os.IsMac ? 7 : 0); };
         SourceInitialized += (_, _) =>
         {
             var handle = new WindowInteropHelper(this).Handle;
@@ -69,10 +59,10 @@ public sealed class SettingsWindow : Window
     private void Build()
     {
         var brand = Ui.Row(10, Ui.Logo(26), Ui.Text("VortexUI", 16, weight: FontWeights.SemiBold));
-        brand.Margin = new Thickness(12, 14, 0, 14);
+        brand.Margin = new Thickness(12, Os.IsMac ? 42 : 14, 0, 14); // Links oben sitzen auf dem Mac die Fensterknöpfe.
         var rail = new StackPanel { Width = 208, Margin = new Thickness(14, 0, 0, 14) };
         rail.Children.Add(brand);
-        foreach (var (id, glyph, name) in Entries)
+        foreach (var (id, glyph, name) in SettingsPages.Entries)
         {
             if (id.Length == 0) { rail.Children.Add(Ui.Text(name, 12, "TextFaintBrush").With(t => t.Margin = new Thickness(14, 14, 0, 4))); continue; }
             var item = new RadioButton { GroupName = "settingsnav", Height = 34, Content = Ui.Row(14, Ui.Glyph(glyph, 15, "TextBrush"), new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center }) }.Res(StyleProperty, "NavItem");
@@ -97,6 +87,7 @@ public sealed class SettingsWindow : Window
         caption.HorizontalAlignment = HorizontalAlignment.Right;
         caption.VerticalAlignment = VerticalAlignment.Top;
         caption.Margin = new Thickness(0, 6, 8, 0);
+        if (Os.IsMac) caption.Visibility = Visibility.Collapsed;
 
         _content.Margin = new Thickness(26, 48, 14, 12);
         _glass.Child = new Grid { Children = { Ui.Columns((Ui.Auto, new ScrollViewer { Content = rail, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false }), (Ui.Star, _content)), caption } };

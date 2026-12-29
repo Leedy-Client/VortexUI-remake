@@ -60,7 +60,7 @@ public sealed class LargeClockWidget : ClockWidget
     public override void OnThemeChanged()
     {
         var theme = App.Theme;
-        var ink = (TryFindResource("TextBrush") as SolidColorBrush)?.Color ?? Colors.White;
+        var ink = (this.TryFindResource("TextBrush") as SolidColorBrush)?.Color ?? Colors.White;
         var dark = ink.R + ink.G + ink.B < 384;
         var glow = dark ? 0 : App.Settings.Current.Theme.Glow;
         // Ohne Glasfläche braucht die Schrift einen Schatten, damit sie auf hellen Bildern lesbar bleibt.
@@ -150,7 +150,7 @@ public sealed class CalendarView : DockPanel
         head.Children.Add(_title);
         Children.Add(head.Dock(Dock.Top));
         Children.Add(_grid);
-        MouseWheel += (_, e) => { Move(e.Delta > 0 ? -1 : 1); e.Handled = true; };
+        this.MouseWheel += (_, e) => { Move(e.Delta > 0 ? -1 : 1); e.Handled = true; };
         Background = Brushes.Transparent;
         Render();
     }

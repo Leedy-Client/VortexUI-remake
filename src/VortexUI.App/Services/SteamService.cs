@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Windows.Threading;
-using Microsoft.Win32;
 
 namespace VortexUI.App;
 
@@ -20,16 +19,13 @@ public sealed record SteamSnapshot(string Root, IReadOnlyList<SteamAccount> Acco
 /// </summary>
 public sealed class SteamService : IDisposable
 {
-    /// <summary>Für Prüfungen lässt sich ein anderer Schlüssel vorgeben, ohne Steam selbst zu verändern.</summary>
-    private static readonly string UserKey = Environment.GetEnvironmentVariable("VORTEXUI_STEAMKEY") is { Length: > 0 } key ? key : @"Software\Valve\Steam";
-
     private readonly VortexHost _host;
     private readonly DispatcherTimer _reload = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(3) };
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly ConcurrentDictionary<(uint, SteamArt), string?> _art = new();
     private readonly ConcurrentDictionary<(string, int), Lazy<Task<ImageSource?>>> _images = new();
     private Dictionary<uint, (string Name, string Type)>? _names;
-    private RegistryWatch? _registry;
+    private IDisposable? _registry;
     private int _users;
     private bool _loading, _again;
 
@@ -47,18 +43,10 @@ public sealed class SteamService : IDisposable
         _reload.Tick += (_, _) => { _reload.Stop(); _ = LoadAsync(); };
     }
 
-    public static string? FindRoot()
-    {
-        using var user = Registry.CurrentUser.OpenSubKey(UserKey);
-        using var machine = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Valve\Steam");
-        var path = user?.GetValue("SteamPath") as string ?? machine?.GetValue("InstallPath") as string;
-        return path is not null && Directory.Exists(path) ? Path.GetFullPath(path) : null;
-    }
-
     public void Acquire()
     {
         if (++_users > 1) return;
-        _registry = RegistryWatch.TryCreate(UserKey, () => _host.Ui(ReadRunning));
+        _registry = SteamInstall.Watch(() => _host.Ui(ReadRunning));
         ReadRunning(first: true);
         _ = LoadAsync();
     }
@@ -77,8 +65,7 @@ public sealed class SteamService : IDisposable
 
     private void ReadRunning(bool first)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(UserKey);
-        var id = key?.GetValue("RunningAppID") is int value ? unchecked((uint)value) : 0;
+        var id = SteamInstall.RunningApp();
         if (id == RunningId) return;
         RunningId = id;
         RunningSince = id == 0 || first ? null : DateTime.Now;
@@ -108,7 +95,7 @@ public sealed class SteamService : IDisposable
 
     private SteamSnapshot? Read(string wanted)
     {
-        if (FindRoot() is not { } root) return null;
+        if (SteamInstall.Root() is not { } root) return null;
         static string? Text(string file) { try { return File.Exists(file) ? File.ReadAllText(file) : null; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; } }
         static T Try<T>(string what, T fallback, Func<T> read)
         {
@@ -118,8 +105,7 @@ public sealed class SteamService : IDisposable
         }
 
         var accounts = Try("Konten", [], () => Text(Path.Combine(root, "config", "loginusers.vdf")) is { } t ? SteamFiles.Accounts(t) : []);
-        using var active = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess");
-        var activeId = active?.GetValue("ActiveUser") is int a and not 0 ? unchecked((uint)a).ToString() : null;
+        var activeId = SteamInstall.ActiveAccount();
         var account = accounts.FirstOrDefault(x => x.SteamId == wanted) ?? accounts.FirstOrDefault(x => x.AccountId == activeId) ?? accounts.FirstOrDefault();
 
         var folders = Try("Bibliotheksordner", [], () => Text(Path.Combine(root, "steamapps", "libraryfolders.vdf")) is { } t ? SteamFiles.LibraryFolders(t) : []);

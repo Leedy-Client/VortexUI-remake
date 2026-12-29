@@ -18,6 +18,7 @@ public sealed class LyricsWidget : Widget
     private readonly TextBlock _artist = Ui.Text("", 12.5, "TextDimBrush");
     private readonly Grid _view = new() { ClipToBounds = true, Background = Brushes.Transparent };
     private readonly StackPanel _lines = new() { VerticalAlignment = VerticalAlignment.Top };
+    private TextBlock? _colored;
     private readonly TranslateTransform _scroll = new();
     private readonly StackPanel _state = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly DispatcherTimer _next = new(DispatcherPriority.Render);
@@ -99,7 +100,7 @@ public sealed class LyricsWidget : Widget
             {
                 Text = line.Text.Length > 0 ? line.Text : "♪", FontSize = TextSize, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, LineHeight = TextSize * 1.3,
                 TextAlignment = center ? TextAlignment.Center : TextAlignment.Left, Padding = new Thickness(2, TextSize * 0.26, 2, TextSize * 0.26), Opacity = 0, Tag = line,
-                RenderTransformOrigin = new Point(center ? 0.5 : 0, 0.5), RenderTransform = new ScaleTransform(1, 1),
+                RenderTransformOrigin = Paint.Origin(center ? 0.5 : 0, 0.5), RenderTransform = new ScaleTransform(1, 1),
             }.Res(TextBlock.FontFamilyProperty, "UiFont").Res(TextBlock.ForegroundProperty, "TextBrush");
             text.MouseLeftButtonUp += OnLineClick;
             _lines.Children.Add(text);
@@ -128,10 +129,9 @@ public sealed class LyricsWidget : Widget
         _shownCover = cover;
         if (IconService.FromBytes(cover, 320) is { } image)
         {
-            _cover.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+            _cover.Background = Paint.Picture(image);
             _cover.Child = null;
-            // Kleines, weiches Cover als Bühnenlicht. Der Zwischenspeicher sorgt dafür, dass es nur einmal gerechnet wird.
-            _backdrop.Child = new Image { Source = image, Stretch = Stretch.UniformToFill, Margin = new Thickness(-60), Effect = new BlurEffect { Radius = 70, RenderingBias = RenderingBias.Performance }, CacheMode = new BitmapCache(0.3) };
+            _backdrop.Child = Paint.Backlight(image);
         }
         else
         {
@@ -152,14 +152,7 @@ public sealed class LyricsWidget : Widget
         _view.OpacityMask = compact || Design == "focus" ? null : Fade;
     }
 
-    private static readonly LinearGradientBrush Fade = CreateFade();
-    private static LinearGradientBrush CreateFade()
-    {
-        var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-        foreach (var (at, alpha) in new[] { (0.0, 0), (0.14, 255), (0.8, 255), (1.0, 0) }) brush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)alpha, 0, 0, 0), at));
-        brush.Freeze();
-        return brush;
-    }
+    private static readonly LinearGradientBrush Fade = Paint.Linear([new(Color.FromArgb(0, 0, 0, 0), 0), new(Colors.Black, 0.14), new(Colors.Black, 0.8), new(Color.FromArgb(0, 0, 0, 0), 1)], 90);
 
     private void ShowState()
     {
@@ -169,7 +162,7 @@ public sealed class LyricsWidget : Widget
             LyricsStatus.Searching => ("\uE721", "Suche Liedtext …", ""),
             LyricsStatus.PlainOnly => ("\uE8D2", "Kein synchronisierter Text", "Es gibt nur einen Text ohne Zeitangaben."),
             LyricsStatus.Instrumental => ("\uE8D6", "Instrumental", "Dieser Titel hat keinen Gesang."),
-            LyricsStatus.OnlineOff => ("\uE8D2", "Kein Liedtext auf diesem PC", "Passende .lrc-Dateien findet das Widget im Lyrics-Ordner."),
+            LyricsStatus.OnlineOff => ("\uE8D2", $"Kein Liedtext auf diesem {Os.Machine}", "Passende .lrc-Dateien findet das Widget im Lyrics-Ordner."),
             LyricsStatus.NoPosition => ("\uE8D2", "Player meldet keine Position", "Ohne sie lässt sich kein Text synchron anzeigen."),
             LyricsStatus.Offline => ("\uEB55", "Textdatenbank nicht erreichbar", "Beim nächsten Titel wird es erneut versucht."),
             _ => ("\uE8D2", "Kein synchronisierter Text gefunden", ""),
@@ -222,11 +215,13 @@ public sealed class LyricsWidget : Widget
         var reach = compact ? 0 : design == "focus" ? 1 : 14;
         var focus = Math.Clamp(index, 0, _lines.Children.Count - 1);
         var anchor = (FrameworkElement)_lines.Children[focus];
-        var y = anchor.TranslatePoint(new Point(0, anchor.ActualHeight / 2), _lines).Y;
+        var y = VisualTreeHelper.GetOffset(anchor).Y + anchor.ActualHeight / 2;
         var target = _view.ActualHeight * (compact || design == "focus" ? 0.5 : 0.42) - y;
         if (jump) { _scroll.BeginAnimation(TranslateTransform.YProperty, null); _scroll.Y = target; }
         else Anim.To(_scroll, TranslateTransform.YProperty, target, 560);
         var color = Highlight();
+        var previous = _colored;
+        _colored = null;
         for (var i = 0; i < _lines.Children.Count; i++)
         {
             var line = (TextBlock)_lines.Children[i];
@@ -242,8 +237,8 @@ public sealed class LyricsWidget : Widget
                 if (jump) { scale.BeginAnimation(ScaleTransform.ScaleXProperty, null); scale.BeginAnimation(ScaleTransform.ScaleYProperty, null); scale.ScaleX = scale.ScaleY = grow; }
                 else { Anim.To(scale, ScaleTransform.ScaleXProperty, grow, 420); Anim.To(scale, ScaleTransform.ScaleYProperty, grow, 420); }
             }
-            if (distance == 0 && color is not null) line.Foreground = color;
-            else if (line.ReadLocalValue(TextBlock.ForegroundProperty) is SolidColorBrush) line.Res(TextBlock.ForegroundProperty, "TextBrush");
+            if (distance == 0 && color is not null) (line.Foreground, _colored) = (color, line);
+            else if (line == previous) line.Res(TextBlock.ForegroundProperty, "TextBrush");
         }
     }
 

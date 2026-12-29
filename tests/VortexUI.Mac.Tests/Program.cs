@@ -1,0 +1,501 @@
+// Startet die Mac-Oberfläche ohne sichtbare Fenster, bedient sie und meldet jeden Fehler aus dem Protokoll. Rückgabewert 0 = alles in Ordnung.
+// Läuft auf jedem System, unter Windows und Linux ohne alles, was VortexUI von macOS abfragt.
+// Aufruf: dotnet run --project tests/VortexUI.Mac.Tests -- [Ordner für Bilder] [nur=Teil des Namens] [teil=1/3] [daten=Ordner] [vorschau]
+// Mit „teil“ laufen mehrere Prozesse nebeneinander, jeder mit eigenem Datenordner. „daten“ gibt Einstellungen und Layouts vor,
+// „vorschau“ startet den Desktop in einem normalen Fenster statt über den ganzen Bildschirm.
+using System.Text.RegularExpressions;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using VortexUI.App;
+using VortexUI.Core;
+using VortexUI.Platform;
+using Button = System.Windows.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
+using MenuItem = System.Windows.Controls.MenuItem;
+using RadioButton = System.Windows.Controls.RadioButton;
+using TextBox = System.Windows.Controls.TextBox;
+using Window = System.Windows.Window;
+
+string? Argument(string name) => args.FirstOrDefault(a => a.StartsWith(name + "="))?[(name.Length + 1)..];
+var pictures = args.FirstOrDefault(a => !a.Contains('=') && a != "vorschau");
+var only = Argument("nur");
+var part = (Argument("teil") ?? "1/1").Split('/').Select(int.Parse).ToArray();
+var preview = args.Contains("vorschau");
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+var data = Path.Combine(Path.GetTempPath(), "VortexUI.Mac.Tests." + Environment.ProcessId);
+Environment.SetEnvironmentVariable("VORTEXUI_DATA", data);
+Environment.SetEnvironmentVariable("VORTEXUI_STEAMKEY", Path.Combine(data, "Steam"));
+if (pictures is not null) Directory.CreateDirectory(pictures);
+if (Argument("daten") is { } given)
+{
+    Directory.CreateDirectory(data);
+    foreach (var file in Directory.GetFiles(given)) File.Copy(file, Path.Combine(data, Path.GetFileName(file)));
+}
+
+int passed = 0, failed = 0, number = 0;
+Exception? problem = null;
+TaskbarSettings.DockOnly = true;
+Log.Init("pruefung");
+AppBuilder.Configure<VortexApp>().UseSkia().With(VortexApp.Fonts).UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+var host = ((VortexApp)Application.Current!).Host;
+
+// ---------------------------------------------------------------- Werkzeug
+
+void Test(string name, Action body)
+{
+    // Der Start gehört zu jedem Teil, alles andere verteilt sich reihum.
+    if (number++ > 0 && (only is not null && !name.Contains(only, StringComparison.OrdinalIgnoreCase) || number % part[1] != part[0] % part[1])) return;
+    var known = Errors().Count;
+    problem = null;
+    try
+    {
+        body();
+        Wait(60);
+        if (problem is not null) throw problem;
+        if (Errors().Skip(known).ToList() is { Count: > 0 } errors) throw new Exception(string.Join("\n          ", errors));
+        passed++;
+        Console.WriteLine($"  ok      {name}");
+    }
+    catch (Exception ex) { failed++; Console.WriteLine($"  FEHLER  {name}: {ex.Message}\n{ex.StackTrace?.Split('\n').FirstOrDefault(z => z.Contains("VortexUI"))}"); }
+}
+
+static void True(bool condition, string what) { if (!condition) throw new Exception(what); }
+static void Equal<T>(T expected, T actual, string what) => True(EqualityComparer<T>.Default.Equals(expected, actual), $"{what}: erwartet „{expected}“, ist „{actual}“");
+
+/// Fehler im Protokoll, jeder mit den ersten Zeilen seiner Aufrufkette.
+static List<string> Errors()
+{
+    if (!File.Exists(Log.CurrentFile)) return [];
+    var lines = File.ReadAllLines(Log.CurrentFile);
+    return [.. Enumerable.Range(0, lines.Length).Where(i => lines[i].Contains("[FEHLER]")).Select(i => string.Join("\n          ", lines.Skip(i).Take(9)))];
+}
+
+/// Lässt die Oberfläche so lange laufen und zeichnet dabei etwa 60 Bilder je Sekunde.
+static void Wait(int milliseconds)
+{
+    var frame = new DispatcherFrame();
+    var draw = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Background, (_, _) => AvaloniaHeadlessPlatform.ForceRenderTimerTick());
+    DispatcherTimer.RunOnce(() => frame.Continue = false, TimeSpan.FromMilliseconds(milliseconds));
+    Dispatcher.UIThread.PushFrame(frame);
+    draw.Stop();
+}
+
+/// Wartet, bis etwas eingetreten ist, auf einem ausgelasteten Rechner auch länger.
+static void Until(Func<bool> done, string what) { for (var i = 0; !done(); i++) { if (i == 100) throw new Exception(what); Wait(50); } }
+
+void Picture(string name, TopLevel window)
+{
+    var image = window.CaptureRenderedFrame() ?? throw new Exception("kein Bild");
+    if (pictures is not null) image.Save(Path.Combine(pictures, name + ".png"));
+    // Aufschriften ohne Umbruch müssen ganz in ihre Schaltfläche passen.
+    var cut = All<Button>(window).SelectMany(All<TextBlock>).Distinct().Where(t => t.TextWrapping == TextWrapping.NoWrap && Natural(t) > t.Bounds.Width + 1).Select(t => t.Text).ToList();
+    if (cut.Count > 0) throw new Exception("Abgeschnitten: " + string.Join(" / ", cut));
+}
+
+static double Natural(TextBlock t) => new Avalonia.Media.TextFormatting.TextLayout(t.Text, new Typeface(t.FontFamily, t.FontStyle, t.FontWeight), t.FontSize, null, letterSpacing: t.LetterSpacing).WidthIncludingTrailingWhitespace;
+
+static T Find<T>() where T : Window => Window.All.OfType<T>().LastOrDefault() ?? throw new Exception($"kein Fenster {typeof(T).Name}");
+static List<T> All<T>(Visual root) where T : Control => [.. root.GetVisualDescendants().OfType<T>().Where(c => c.IsEffectivelyVisible)];
+static List<string> Texts(Visual root) => [.. All<TextBlock>(root).Select(t => t.Text ?? "")];
+/// Sucht nach dem Namen für die Bedienungshilfen oder nach der Aufschrift.
+static T Named<T>(Visual root, string name) where T : Control =>
+    All<T>(root).Find(c => AutomationProperties.GetName(c) == name || c is ContentControl { Content: string text } && text == name || c is MenuItem { Header: string header } && header == name)
+    ?? All<T>(root).Find(c => Texts(c).Contains(name)) ?? throw new Exception($"kein {typeof(T).Name} „{name}“");
+
+static Point Middle(Control c, Window w) => c.TranslatePoint(new Point(c.Bounds.Width / 2, c.Bounds.Height / 2), w) ?? throw new Exception($"{c.GetType().Name} liegt nicht im Fenster");
+static void Press(Window w, Point p, MouseButton button = MouseButton.Left, RawInputModifiers keys = 0) { w.MouseMove(p, keys); w.MouseDown(p, button, keys); if (w.IsVisible) w.MouseUp(p, button, keys); }
+static void Click(Window w, Control c, MouseButton button = MouseButton.Left) { if (c.FindAncestorOfType<ScrollViewer>() is not null) { c.BringIntoView(); Wait(30); } Press(w, Middle(c, w), button); }
+static void Drag(Window w, Point from, Point to, RawInputModifiers keys = 0)
+{
+    w.MouseMove(from, keys);
+    w.MouseDown(from, MouseButton.Left, keys);
+    for (var i = 1; i <= 6; i++) { w.MouseMove(from + (to - from) * (i / 6.0), keys | RawInputModifiers.LeftMouseButton); Wait(16); }
+    w.MouseUp(to, MouseButton.Left, keys);
+}
+static void Key(Window w, PhysicalKey key, RawInputModifiers keys = 0) { w.KeyPressQwerty(key, keys); if (w.IsVisible) w.KeyReleaseQwerty(key, keys); }
+/// Bedient ein Fenster, das den Aufrufer warten lässt, sobald es offen ist. Geht das schief, schließt es sich, sonst stünde die Prüfung.
+void Later(Action action) => DispatcherTimer.RunOnce(() =>
+{
+    try { action(); }
+    catch (Exception ex) { problem = ex; foreach (var dialog in Window.All.OfType<VxDialog>().ToList()) dialog.Close(); }
+}, TimeSpan.FromMilliseconds(250));
+
+/// Dreht jeden Schalter und Regler einmal durch alle Stellungen und zurück.
+static void Flip(Window window)
+{
+    foreach (var box in All<CheckBox>(window)) for (var i = 0; i < 2; i++) { box.IsChecked = !box.IsChecked; Wait(20); }
+    foreach (var slider in All<Slider>(window)) { var old = slider.Value; foreach (var value in new[] { slider.Minimum, slider.Maximum, old }) { slider.Value = value; Wait(50); } }
+    foreach (var box in All<ComboBox>(window)) { var old = box.SelectedIndex; foreach (var i in Enumerable.Range(0, box.ItemCount).Take(8)) { box.SelectedIndex = i; Wait(20); } box.SelectedIndex = old; }
+    foreach (var group in All<RadioButton>(window).Where(b => b.GroupName != "settingsnav").GroupBy(b => b.GetVisualParent()))
+    {
+        var old = group.FirstOrDefault(b => b.IsChecked == true);
+        foreach (var b in group) { b.IsChecked = true; Wait(20); }
+        if (old is not null) old.IsChecked = true;
+    }
+}
+
+/// Legt ein Widget allein auf den Desktop.
+WidgetHost Only(string type)
+{
+    host.Settings.UpdateLayouts(l => l.Active.Widgets.Clear());
+    host.Desktop.AddWidget(WidgetRegistry.All.First(w => w.Type == type));
+    Wait(200);
+    return All<WidgetHost>(Find<DesktopWindow>()).Single();
+}
+
+try
+{
+    Console.WriteLine("Start");
+    Test(preview ? "Vorschau startet" : "Desktop startet", () =>
+    {
+        host.Start(new StartOptions(false, !preview, false, false, preview ? 1 : 0));
+        Wait(1500);
+        Equal(preview, !host.IsActive, "Vorschau");
+        True(Find<DesktopWindow>().ClientSize.Width > 1000, $"Der Desktop ist nur {Find<DesktopWindow>().ClientSize} groß");
+        if (part[0] > 1) return; // Den Start macht jeder Teil, die Bilder dazu nur der erste.
+        Picture("desktop", Find<DesktopWindow>());
+        Picture("dock", Find<DockWindow>());
+    });
+
+    Console.WriteLine("Einstellungen");
+    foreach (var (id, _, title) in SettingsPages.Entries.Where(e => e.Id.Length > 0))
+        Test("Seite " + title, () =>
+        {
+            host.ShowSettings(id);
+            Wait(350);
+            var window = Find<SettingsWindow>();
+            Picture("seite-" + id, window);
+            // Rückfragen, die dabei aufgehen, werden abgebrochen.
+            using var cancel = DispatcherTimer.Run(() => { if (Window.All.OfType<VxDialog>().LastOrDefault() is { } dialog) Key(dialog, PhysicalKey.Escape); return true; }, TimeSpan.FromMilliseconds(80));
+            Flip(window);
+            Wait(150);
+        });
+    Test("Tastenkombination aufnehmen", () =>
+    {
+        host.ShowSettings("hotkeys");
+        Wait(300);
+        var window = Find<SettingsWindow>();
+        Click(window, Named<Button>(window, "Nächstes Layout"));
+        Key(window, PhysicalKey.K, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Equal("Ctrl+Shift+K", host.Settings.Current.Hotkeys.NextLayout, "Neue Belegung");
+        Click(window, Named<Button>(window, "Nächstes Layout"));
+        Key(window, PhysicalKey.Backspace);
+        Equal("", host.Settings.Current.Hotkeys.NextLayout, "Gelöschte Belegung");
+    });
+    Test("Farbe wählen", () =>
+    {
+        host.ShowSettings("branding");
+        Wait(300);
+        var window = Find<SettingsWindow>();
+        Click(window, All<ColorField>(window)[0]);
+        Wait(200);
+        Picture("farbwahl", window);
+        True(All<TextBox>(window).Exists(b => b.Text.StartsWith('#')), "Die Farbauswahl ist nicht offen");
+        Key(window, PhysicalKey.Escape);
+    });
+
+    Console.WriteLine("Widgets");
+    foreach (var info in WidgetRegistry.All)
+        Test("Widget " + info.Name, () =>
+        {
+            host.Settings.UpdateLayouts(l => l.Active.Widgets.Clear());
+            host.Desktop.AddWidget(info);
+            Wait(400);
+            Picture("widget-" + info.Type + (info.Preset is null ? "" : "-" + info.Name), Find<DesktopWindow>());
+            Later(() => { var dialog = Find<VxDialog>(); Flip(dialog); Click(dialog, Named<Button>(dialog, "Fertig")); });
+            All<WidgetHost>(Find<DesktopWindow>()).Single().Configure();
+        });
+    Test("Rechner", () =>
+    {
+        var widget = Only("tools.calculator");
+        foreach (var key in new[] { "7", "×", "8", "=" }) Click(Find<DesktopWindow>(), Named<Button>(widget, key));
+        Equal("56", All<TextBox>(widget)[0].Text, "7 × 8");
+    });
+    Test("Notiz schreiben", () =>
+    {
+        var widget = Only("notes");
+        Click(Find<DesktopWindow>(), All<TextBox>(widget)[0]);
+        Find<DesktopWindow>().KeyTextInput("Milch kaufen");
+        Until(() => widget.Instance.Options.GetValueOrDefault("text") == "Milch kaufen", $"Gespeichert ist „{widget.Instance.Options.GetValueOrDefault("text")}“, im Feld steht „{All<TextBox>(widget)[0].Text}“");
+    });
+    Test("Aufgabe anlegen und abhaken", () =>
+    {
+        var (desktop, widget) = (Find<DesktopWindow>(), Only("todo"));
+        Click(desktop, Named<Button>(widget, "Aufgabe hinzufügen"));
+        desktop.KeyTextInput("Müll rausbringen");
+        Key(desktop, PhysicalKey.Enter);
+        Wait(100);
+        Click(desktop, All<CheckBox>(widget)[0]);
+        Wait(100);
+        True(widget.Instance.Options["items"].Contains("rausbringen") && widget.Instance.Options["items"].Contains("true"), widget.Instance.Options["items"]);
+        Picture("aufgabe", desktop);
+    });
+    Test("Weltuhr und Datum einstellen", () =>
+    {
+        var clock = Only("clock.world");
+        Later(() => { var dialog = Find<VxDialog>(); All<ComboBox>(dialog)[0].SelectedIndex = 0; Wait(50); Click(dialog, Named<Button>(dialog, "Fertig")); });
+        clock.Configure();
+        Equal("Europe/London,Asia/Tokyo", clock.Instance.Options["places"], "Orte ohne den ersten");
+        var days = Only("days");
+        Later(() =>
+        {
+            var dialog = Find<VxDialog>();
+            var date = All<TextBox>(dialog)[1];
+            foreach (var text in new[] { "24.12.2030", "Unsinn" }) { date.Focus(); date.Text = text; All<TextBox>(dialog)[0].Focus(); Wait(30); }
+            Equal("24.12.2030", date.Text, "Nach einer unlesbaren Eingabe");
+            Picture("tage-konfigurieren", dialog);
+            Click(dialog, Named<Button>(dialog, "Fertig"));
+        });
+        days.Configure();
+        Equal("2030-12-24", days.Instance.Options["date"], "Gespeichertes Datum");
+    });
+    Test("Themes wechseln nach der Uhr", () =>
+    {
+        host.Theme.Select("torii");
+        host.Settings.Update(SettingsSection.None, s => s.Theme.Schedule = new ThemeSchedule { Enabled = true, Day = "aurora", Night = "aurora" });
+        Until(() => host.Settings.Current.Theme.Preset == "aurora", "Der Wechsel bleibt aus");
+        host.Theme.Select("torii");
+        Wait(1300);
+        Equal("torii", host.Settings.Current.Theme.Preset, "Von Hand gewähltes Design");
+        host.Settings.Update(SettingsSection.None, s => s.Theme.Schedule.Enabled = false);
+    });
+    Test("Widget verschieben und vergrößern", () =>
+    {
+        var (desktop, widget) = (Find<DesktopWindow>(), Only("clock.small"));
+        host.Desktop.SetEditMode(true);
+        Wait(200);
+        var before = (widget.Instance.X, widget.Instance.Y, widget.Instance.Width);
+        Drag(desktop, Middle(widget, desktop), Middle(widget, desktop) + new Point(260, 180), RawInputModifiers.Alt); // Mit Alt rastet nichts ein.
+        True(Math.Abs(widget.Instance.X - before.X - 260) < 2 && Math.Abs(widget.Instance.Y - before.Y - 180) < 2, $"von {before} nach {widget.Instance.X}, {widget.Instance.Y}");
+        var corner = widget.TranslatePoint(new Point(widget.Bounds.Width - 4, widget.Bounds.Height - 4), desktop)!.Value;
+        Drag(desktop, corner, corner + new Point(120, 60), RawInputModifiers.Alt);
+        True(Math.Abs(widget.Instance.Width - before.Width - 120) < 2, $"Breite {widget.Instance.Width} statt {before.Width + 120}");
+        Picture("bearbeiten", desktop);
+        host.Desktop.SetEditMode(false);
+    });
+    Test("Kontextmenü des Desktops", () =>
+    {
+        var desktop = Find<DesktopWindow>();
+        host.Settings.UpdateLayouts(l => l.Active.Widgets.Clear());
+        Press(desktop, new Point(500, 500), MouseButton.Right);
+        Wait(200);
+        var add = Named<MenuItem>(desktop, "Widget hinzufügen");
+        desktop.MouseMove(Middle(add, desktop));
+        Wait(600);
+        Picture("kontextmenue", desktop);
+        True(All<MenuItem>(desktop).Exists(i => i.Header as string == "Musik"), "Das Untermenü geht nicht auf");
+        Key(desktop, PhysicalKey.Escape);
+        Key(desktop, PhysicalKey.Escape);
+        Wait(200);
+        Equal(0, All<MenuItem>(desktop).Count, "Offene Menüpunkte nach Esc");
+    });
+    Test("Layouts wechseln", () =>
+    {
+        for (var i = 0; i < 3; i++) { host.NextLayout(); Wait(300); }
+        Picture("layout", Find<DesktopWindow>());
+    });
+    foreach (var preset in ThemeService.Presets)
+        Test("Design " + preset.Name, () =>
+        {
+            host.Theme.Select(preset.Id);
+            Wait(1300);
+            Equal(preset.Id, host.Settings.Current.Theme.Preset, "Gewähltes Design");
+            Picture("design-" + preset.Id, Find<DesktopWindow>());
+        });
+    Test("Eigenes Bild als Hintergrund", () =>
+    {
+        var file = Path.Combine(data, "bild.png");
+        using (var bitmap = new SkiaSharp.SKBitmap(1200, 800))
+        {
+            bitmap.Erase(SkiaSharp.SKColors.OrangeRed);
+            using var stream = File.Create(file);
+            bitmap.Encode(stream, SkiaSharp.SKEncodedImageFormat.Png, 90);
+        }
+        host.Settings.Update(SettingsSection.Desktop, s => (s.Desktop.Mode, s.Desktop.WallpaperPath) = (WallpaperMode.Single, file));
+        Wait(1300);
+        Picture("eigenes-bild", Find<DesktopWindow>());
+        host.Settings.Update(SettingsSection.Desktop, s => s.Desktop.Mode = WallpaperMode.Theme);
+    });
+
+    Console.WriteLine("Dock und Startmenü");
+    Test("Welle im Dock", () =>
+    {
+        var dock = Find<DockWindow>();
+        double Largest() => All<Button>(dock).Max(b => b.RenderTransform?.Value.M11 ?? 1);
+        dock.MouseMove(Middle(All<Button>(dock)[2], dock));
+        Until(() => Largest() > 1.6, "Das Symbol unter dem Zeiger wächst nicht");
+        Picture("dock-welle", dock);
+        dock.MouseMove(new Point(4, 4));
+        Until(() => Largest() < 1.01, "Nach dem Verlassen bleibt die Welle stehen");
+    });
+    Test("Kontextmenü im Dock", () =>
+    {
+        var dock = Find<DockWindow>();
+        Press(dock, Middle(Named<Button>(dock, "Papierkorb"), dock), MouseButton.Right);
+        Wait(200);
+        True(All<MenuItem>(dock).Exists(i => i.Header as string == "Papierkorb leeren …"), "Das Menü fehlt");
+        Key(dock, PhysicalKey.Escape);
+    });
+    if (!preview) Test("Startsymbol öffnet das Menü", () =>
+    {
+        var dock = Find<DockWindow>();
+        Click(dock, Named<Button>(dock, "Startmenü"));
+        Wait(400);
+        True(host.Menu!.IsOpen, "Das Menü ist zu");
+        Click(dock, Named<Button>(dock, "Startmenü"));
+        Wait(400);
+        True(!host.Menu.IsOpen, "Das Menü ist noch offen");
+    });
+    Test("Startmenü öffnen und suchen", () =>
+    {
+        var menu = new StartMenuWindow(host);
+        menu.Prepare();
+        menu.Open();
+        Wait(600);
+        Picture("startmenue", menu);
+        menu.KeyTextInput("rech");
+        Wait(600);
+        Picture("startmenue-suche", menu);
+        True(Texts(menu).Contains("Weitersuchen"), "Die Suche zeigt keine Treffer");
+        Key(menu, PhysicalKey.Escape);
+        Wait(300);
+        True(Texts(menu).Contains("Angeheftet"), "Esc führt nicht zurück zur Startseite");
+        foreach (var page in new[] { "Alle Apps", "System" }) { Click(menu, Named<RadioButton>(menu, page)); Wait(300); Picture("startmenue-" + page, menu); }
+        menu.CloseForGood();
+    });
+
+    Console.WriteLine("Dialoge und Bewegung");
+    Test("Rückfragen warten auf eine Antwort", () =>
+    {
+        bool Ask(string button) { Later(() => { var dialog = Find<VxDialog>(); Picture("dialog", dialog); Click(dialog, Named<Button>(dialog, button)); }); return VxDialog.Confirm("Papierkorb leeren?", "Alles darin wird endgültig gelöscht.", "Leeren", danger: true); }
+        True(Ask("Leeren"), "„Leeren“ gilt nicht als Ja");
+        True(!Ask("Abbrechen"), "„Abbrechen“ gilt als Ja");
+        Later(() => Key(Find<VxDialog>(), PhysicalKey.Escape));
+        VxDialog.Info("Hinweis", "Schließt mit Esc.");
+    });
+    Test("Widget konfigurieren", () =>
+    {
+        var widget = Only("clock.large");
+        Later(() => { var dialog = Find<VxDialog>(); Picture("konfigurieren", dialog); foreach (var box in All<CheckBox>(dialog)) { box.IsChecked = !box.IsChecked; Wait(20); } Click(dialog, Named<Button>(dialog, "Fertig")); });
+        widget.Configure();
+        Equal("1", widget.Instance.Options.GetValueOrDefault("seconds"), "Sekunden anzeigen");
+    });
+    Test("Bewegung läuft weiter, wenn ein Fenster schließt", () =>
+    {
+        var frames = 0;
+        var window = new Window { Width = 100, Height = 100 };
+        window.Show();
+        EventHandler count = (_, _) => frames++;
+        System.Windows.Media.CompositionTarget.Rendering += count;
+        window.Close();
+        Wait(300);
+        System.Windows.Media.CompositionTarget.Rendering -= count;
+        True(frames > 5, $"nur {frames} Bilder");
+    });
+    Test("Timer läuft ab und meldet sich", () =>
+    {
+        var timer = host.Timers.Add(new TimerItem { Name = "Prüfung", Seconds = 1, Tone = "aus" });
+        host.Timers.Update(() => timer.Start(DateTime.UtcNow));
+        Until(() => Window.All.OfType<TimerToast>().Any(), "Der Hinweis fehlt");
+        Wait(400);
+        var toast = Find<TimerToast>();
+        Picture("timer", toast);
+        Click(toast, Named<Button>(toast, "OK"));
+    });
+
+    Console.WriteLine("Widget-Builder");
+    Test("Widget bauen", () =>
+    {
+        host.OpenBuilder(new CustomWidget { Name = "Prüfung" }, isNew: true);
+        Wait(500);
+        var window = Find<BuilderWindow>();
+        foreach (var name in new[] { "Text", "Schaltfläche", "Link", "Symbol", "Live-Wert", "Fläche", "Kreis", "Linie" }) { Click(window, Named<Button>(window, name)); Wait(60); }
+        Equal(8, window.Widget.Elements.Count, "Bausteine auf der Fläche");
+        const RawInputModifiers cmd = RawInputModifiers.Meta;
+        Key(window, PhysicalKey.Z, cmd);
+        Equal(7, window.Widget.Elements.Count, "Nach dem Rückgängigmachen");
+        Key(window, PhysicalKey.Z, cmd | RawInputModifiers.Shift);
+        Equal(8, window.Widget.Elements.Count, "Nach dem Wiederholen");
+        var canvas = All<BuilderCanvas>(window).Single();
+        Key(window, PhysicalKey.Escape);
+        // Auswahlrahmen von rechts unten nach links oben.
+        Drag(window, canvas.TranslatePoint(new Point(canvas.Bounds.Width - 5, canvas.Bounds.Height - 5), window)!.Value, canvas.TranslatePoint(new Point(5, 5), window)!.Value);
+        Equal(8, canvas.Selection.Count, "Mit dem Rahmen ausgewählt");
+        Wait(100);
+        Picture("builder", window);
+        Key(window, PhysicalKey.Backspace);
+        Equal(0, window.Widget.Elements.Count, "Nach dem Löschen");
+        Key(window, PhysicalKey.Z, cmd);
+        Key(window, PhysicalKey.S, cmd);
+        Wait(100);
+        Click(window, Named<Button>(window, "Auf den Desktop"));
+        Wait(400);
+        True(host.Settings.Layouts.Active.Widgets.Exists(w => w.Type == "custom"), "Das Widget liegt nicht auf dem Desktop");
+        Picture("eigenes-widget", Find<DesktopWindow>());
+        window.Close();
+    });
+
+    Console.WriteLine("Updates");
+    foreach (var works in new[] { true, false })
+        Test(works ? "Austausch gelingt" : "Neue Fassung startet nicht, die alte kommt zurück", () =>
+        {
+            // Unter Windows bringt Git eine passende Shell mit. Ohne sie bleibt nur der Lauf auf dem Mac.
+            var shell = OperatingSystem.IsWindows() ? @"C:\Program Files\Git\bin\sh.exe" : "/bin/sh";
+            if (!File.Exists(shell)) { Console.WriteLine("          übersprungen, keine Shell"); return; }
+            var root = Path.Combine(data, "tausch-" + works).Replace('\\', '/');
+            void Bundle(string path, string text) { Directory.CreateDirectory(path); File.WriteAllText(path + "/inhalt", text); }
+            Bundle(root + "/VortexUI.app", "alt");
+            Bundle(root + "/neu/VortexUI.app", "neu");
+            File.WriteAllText(root + "/fehlschlag.json", "{}");
+            // Statt „open“ läuft ein Ersatz, der den Aufruf notiert und bei Erfolg das Lebenszeichen gibt.
+            File.WriteAllText(root + "/open", $"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{root}/aufrufe'\n{(works ? $"touch '{root}/laeuft'" : "exit 1")}\n");
+            True(!UpdateService.SwapScript.Contains('\r'), "Zeilenenden von Windows im Skript");
+            var script = UpdateService.SwapScript.Replace("/usr/bin/open", $"sh '{root}/open'").Replace("sleep 1", "sleep 0.1");
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(shell, ["-c", script, "sh", "999999", root + "/VortexUI.app", root + "/neu/VortexUI.app", root + "/vorher/VortexUI.app", root + "/laeuft", root + "/fehlschlag.json", root + "/ergebnis.json", "--activate", "--updated=0.1.0"]))!;
+            True(process.WaitForExit(20_000), "Das Skript wird nicht fertig");
+            Equal(works ? "neu" : "alt", File.ReadAllText(root + "/VortexUI.app/inhalt"), "Fassung an ihrem Platz");
+            Equal(works, File.Exists(root + "/vorher/VortexUI.app/inhalt"), "Alte Fassung aufgehoben");
+            Equal(!works, File.Exists(root + "/ergebnis.json"), "Meldung über den Fehlschlag");
+            Until(() => File.ReadAllLines(root + "/aufrufe").Length == (works ? 1 : 2), "Falsche Zahl von Starts: " + string.Join(" / ", File.ReadAllLines(root + "/aufrufe")));
+        });
+
+    Test("Hinweise nach einem Update", () =>
+    {
+        foreach (var (name, toast) in new[] { ("gelungen", UpdateToast.Updated(host, "0.1.0")), ("gescheitert", UpdateToast.Result(host, new UpdateOutcome { Kind = "app", From = "0.9.0", To = "9.9.9", Message = "Die neue Version ließ sich nicht starten. Die bisherige ist wieder da." })) })
+        {
+            toast.Present();
+            Wait(600);
+            Picture("update-" + name, toast);
+            Click(toast, Named<Button>(toast, "Alles klar"));
+            True(!toast.IsVisible, "Der Hinweis bleibt offen");
+        }
+    });
+
+    Console.WriteLine("Symbolschrift");
+    Test("Alle Zeichen des Quelltexts sind da", () =>
+    {
+        var root = Directory.GetCurrentDirectory();
+        while (root is not null && !Directory.Exists(Path.Combine(root, "src", "VortexUI.Mac"))) root = Path.GetDirectoryName(root);
+        True(root is not null, "Bitte im Projektordner starten, der Quelltext wird gebraucht.");
+        var face = new Typeface((FontFamily)Application.Current!.FindResource("IconFont")!).GlyphTypeface;
+        Equal("VortexUI Symbole", face.FamilyName, "Schrift der Symbole");
+        var missing = new[] { "VortexUI.App", "VortexUI.Mac", "VortexUI.Core" }.SelectMany(p => Directory.EnumerateFiles(Path.Combine(root!, "src", p), "*.*", SearchOption.AllDirectories))
+            .Where(f => Path.GetExtension(f) is ".cs" or ".axaml").SelectMany(f => Regex.Matches(File.ReadAllText(f), @"(?:\\u|&#x)([EF][0-9A-F]{3})").Select(m => m.Groups[1].Value)).Distinct()
+            .Where(c => c != "FEFF" && !face.TryGetGlyph(Convert.ToUInt32(c, 16), out _)).ToList();
+        Equal("", string.Join(" ", missing), "Fehlende Zeichen");
+    });
+    Test("Beenden", () => { if (part[0] == 1) host.Exit(); });
+}
+finally
+{
+    try { Directory.Delete(data, true); } catch (IOException) { }
+}
+
+Console.WriteLine($"\n{passed} bestanden, {failed} fehlgeschlagen");
+return failed == 0 ? 0 : 1;

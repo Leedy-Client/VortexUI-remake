@@ -82,7 +82,57 @@ try
             True(!Placement.Taskbar(bar, screen, 700).Intersects(Placement.FreeArea(bar, screen)), edge.ToString());
         }
     });
+    Test("Unter der oberen Leiste bleibt für jede Kante Platz", () =>
+    {
+        var top = Placement.TopBar(new TaskbarSettings { Size = 80, Margin = 20, AutoHide = true });
+        var head = Placement.Taskbar(top, screen, 0);
+        Is(new Box(0, 0, screen.Width, Placement.TopBarHeight), head);
+        Is(Placement.TopBarHeight, Placement.ReservedThickness(top));
+        foreach (var edge in Enum.GetValues<DockEdge>())
+            True(!Placement.Taskbar(new TaskbarSettings { Edge = edge, FreeY = 0 }, screen.Below(head.Height), 700).Intersects(head), edge.ToString());
+    });
     Test("Automatisch ausgeblendete Leiste reserviert nichts", () => Is(0.0, Placement.ReservedThickness(new TaskbarSettings { AutoHide = true })));
+    Test("Dock ist so lang wie sein Inhalt und steht in der Mitte", () =>
+    {
+        var b = Placement.Taskbar(new TaskbarSettings { Kind = BarKind.Dock }, screen, 640);
+        Is(640.0, b.Width); Is(960.0, b.X);
+        Is(screen.Width - 20, Placement.Taskbar(new TaskbarSettings { Kind = BarKind.Dock }, screen, 9999).Width, "zu viele Symbole");
+    });
+    Test("Dock steht nie frei im Raum", () =>
+    {
+        var s = new VortexSettings { Taskbar = { Kind = BarKind.Dock, Edge = DockEdge.Free, Dock = { Magnify = 99 } } };
+        s.Normalize();
+        Is(DockEdge.Bottom, s.Taskbar.Edge); Is(2.4, s.Taskbar.Dock.Magnify);
+    });
+
+    Console.WriteLine("Welle des Docks");
+    Test("Unter dem Zeiger bleibt die Leiste stehen", () =>
+    {
+        foreach (var p in new[] { -20.0, 0, 133, 400 }) Is(p, new DockWave(p, 42, 1.7, 1).At(p));
+    });
+    Test("Symbole behalten Reihenfolge und Zusammenhang", () =>
+    {
+        for (var p = -50.0; p < 700; p += 7)
+        {
+            var wave = new DockWave(p, 42, 2.4, 1);
+            for (var u = 0.0; u < 640; u += 4) True(wave.At(u + 4) - wave.At(u) >= 4 - 1e-9, $"Zeiger {p}, Stelle {u}");
+        }
+    });
+    Test("Größte Stelle liegt unter dem Zeiger, weit weg bleibt alles gleich groß", () =>
+    {
+        var wave = new DockWave(300, 42, 1.7, 1);
+        double Scale(double u) => (wave.At(u + 0.5) - wave.At(u - 0.5));
+        True(Math.Abs(Scale(300) - 1.7) < 0.001, $"{Scale(300)}");
+        True(Scale(300) > Scale(340) && Scale(340) > Scale(380), "fällt nicht ab");
+        Is(1.0, Math.Round(Scale(300 + 42 * DockWave.Reach + 5), 6));
+    });
+    Test("Ohne Welle ändert sich nichts", () => { Is(123.0, new DockWave(50, 42, 1.7, 0).At(123)); Is(123.0, new DockWave(50, 42, 1, 1).At(123)); });
+    Test("Hüpfer beginnt und endet am Boden", () =>
+    {
+        Is(0.0, DockWave.Hop(0)); True(DockWave.Hop(DockWave.HopTime) < 1e-9, "Ende"); Is(1.0, DockWave.Hop(DockWave.HopTime / 2));
+    });
+
+    Console.WriteLine("Startmenü");
     Test("Menü passt auch auf kleine Schirme", () =>
     {
         foreach (var position in Enum.GetValues<MenuPosition>())
@@ -441,6 +491,49 @@ Test("Abgelaufenen Timer verlängern", () => { foreach (var length in new[] { 24
             try { WidgetPackage.Import(System.Text.Encoding.UTF8.GetBytes(bad)); throw new Exception($"'{bad}' angenommen"); } catch (InvalidDataException) { }
         var evil = WidgetPackage.Import(System.Text.Encoding.UTF8.GetBytes("""{"Format":"vortexui-widget","Version":1,"Widget":{"Id":"..\\..\\x","Name":null,"Width":1e99,"Elements":[{"Image":"..\\..\\geheim.png"},null]},"Images":{"..\\..\\x.png":"AAAA"}}"""));
         True(evil.Images.Count == 0 && evil.Widget!.Elements.Count == 1 && evil.Widget.Elements[0].Image == "" && evil.Widget.Width <= CustomWidget.MaxSize && evil.Widget.Id.All(char.IsLetterOrDigit), "nicht bereinigt");
+    });
+
+    Console.WriteLine("Datum, Ecken und Zwischenablage");
+    Test("Weltuhr kennt alle angebotenen Orte und nennt den Abstand", () =>
+    {
+        var utc = new DateTime(2026, 12, 29, 20, 0, 0, DateTimeKind.Utc);
+        foreach (var (id, name) in WorldClock.Places) True(WorldClock.At(id, utc) is not null, name);
+        var berlin = WorldClock.At("Europe/Berlin", utc)!.Value;
+        Is(new DateTime(2026, 12, 29, 21, 0, 0), berlin);
+        Is("Morgen, +8 Std", WorldClock.Difference(WorldClock.At("Asia/Tokyo", utc)!.Value, berlin)); Is("Heute, \u22126 Std", WorldClock.Difference(WorldClock.At("America/New_York", utc)!.Value, berlin));
+        Is("Morgen, +4,5 Std", WorldClock.Difference(WorldClock.At("Asia/Kolkata", utc)!.Value, berlin)); Is("Heute, gleiche Zeit", WorldClock.Difference(WorldClock.At("Europe/Paris", utc)!.Value, berlin));
+        True(WorldClock.At("Mars/Olympus", utc) is null, "unbekannte Zone");
+    });
+    Test("Tage bis zum Anlass: jährlich, einmalig, Schalttag", () =>
+    {
+        var today = new DateOnly(2026, 12, 29);
+        Is(new DateOnly(2027, 1, 1), DayCount.Next(new(2000, 1, 1), true, today)); Is(new DateOnly(2000, 1, 1), DayCount.Next(new(2000, 1, 1), false, today)); Is(today, DayCount.Next(new(1990, 12, 29), true, today));
+        Is(new DateOnly(2027, 2, 28), DayCount.Next(new(2024, 2, 29), true, today)); Is(new DateOnly(2028, 2, 29), DayCount.Next(new(2024, 2, 29), true, new(2027, 3, 1)));
+        Is(("3", "Tage"), DayCount.Text(3)); Is(("Heute", ""), DayCount.Text(0)); Is(("1.200", "Tage her"), DayCount.Text(-1200));
+    });
+    Test("Themes nach Tageszeit: einmal je Abschnitt, auch über Mitternacht", () =>
+    {
+        var t = new ThemeSchedule { Day = "hell", Night = "dunkel", DayFrom = 7, NightFrom = 19.5 };
+        True(t.Due(new(2026, 12, 29, 12, 0, 0)) is null, "ausgeschaltet"); t.Enabled = true;
+        Is(("2026-12-29 Tag", "hell"), t.Due(new(2026, 12, 29, 12, 0, 0))!.Value);
+        t.Applied = "2026-12-29 Tag"; True(t.Due(new(2026, 12, 29, 19, 29, 0)) is null, "noch Tag");
+        Is(("2026-12-29 Abend", "dunkel"), t.Due(new(2026, 12, 29, 19, 30, 0))!.Value);
+        t.Applied = "2026-12-29 Abend"; True(t.Due(new(2026, 12, 30, 6, 59, 0)) is null, "dieselbe Nacht"); Is("hell", t.Due(new(2026, 12, 30, 7, 0, 0))!.Value.Preset);
+        (t.DayFrom, t.NightFrom) = (22, 6); Is("hell", t.Due(new(2026, 12, 30, 2, 0, 0))!.Value.Preset); Is("dunkel", t.Due(new(2026, 12, 30, 12, 0, 0))!.Value.Preset);
+    });
+    Test("Aktive Ecken treffen nur die Ecke, auch auf einem Monitor links vom ersten", () =>
+    {
+        var c = new CornerSettings { TopLeft = CornerAction.StartMenu, BottomRight = CornerAction.Lock };
+        True(c.Any && !new CornerSettings().Any, "belegt");
+        Is(CornerAction.StartMenu, c.At(-1920, 0, -1920, 0, 0, 1080)); Is(CornerAction.Lock, c.At(-1, 1079, -1920, 0, 0, 1080));
+        Is(CornerAction.None, c.At(-1900, 0, -1920, 0, 0, 1080)); Is(CornerAction.None, c.At(-1, 0, -1920, 0, 0, 1080), "Ecke ohne Belegung");
+    });
+    Test("Verlauf der Zwischenablage: neueste zuerst, ohne Doppelte, begrenzt", () =>
+    {
+        var h = new ClipHistory(3);
+        foreach (var text in new[] { "a", "b", "a", "a", " ", "c", "d" }) h.Add(text);
+        Is("d,c,a", string.Join(',', h.Items)); True(!h.Add("d") && !h.Add(null) && !h.Add(new string('x', 300_000)), "nichts Neues");
+        Is("eins zwei drei", ClipHistory.Preview("  eins\r\n\tzwei   drei\n"));
     });
 
     UpdateTests.Run(Test, folder);

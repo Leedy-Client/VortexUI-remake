@@ -247,11 +247,11 @@ public sealed class Form
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None) { Load(); return; }
             if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
-            if (key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None && optional) { set(""); Load(); return; }
+            if (key is Key.Delete or Key.Back && Keyboard.Modifiers == ModifierKeys.None && optional) { set(""); Load(); return; }
             var m = Keyboard.Modifiers;
             var hotkey = new Hotkey(m.HasFlag(ModifierKeys.Control), m.HasFlag(ModifierKeys.Alt), m.HasFlag(ModifierKeys.Shift), m.HasFlag(ModifierKeys.Windows), KeyInterop.VirtualKeyFromKey(key));
             var problem = Hotkey.KeyName(hotkey.VirtualKey) is null ? "Diese Taste wird nicht unterstützt."
-                : !hotkey.IsSafeGlobal ? "Bitte eine Kombination wählen, die beim Tippen nicht stört, z. B. Strg+Alt+Umschalt+Taste."
+                : !hotkey.IsSafeGlobal ? $"Bitte eine Kombination wählen, die beim Tippen nicht stört, z. B. {Os.Pick("Strg+Alt", "Ctrl+Option")}+Umschalt+Taste."
                 : validate(hotkey.ToString());
             if (problem is not null) { button.Content = problem; button.FontSize = 11; recording = true; return; }
             set(hotkey.ToString());

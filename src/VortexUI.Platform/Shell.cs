@@ -14,6 +14,7 @@ public static class SystemLinks
 {
     private static readonly string Sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
     private static string Msc(string file) => Path.Combine(Sys, file);
+    public const string Downloads = "shell:Downloads";
 
     public static readonly SystemLink WindowsSettings = new("Windows-Einstellungen", "\uE713", "ms-settings:", null, "settings optionen systemsteuerung");
     public static readonly SystemLink Explorer = new("Datei-Explorer", "\uEC50", "explorer.exe", null, "dateien ordner files");
@@ -69,13 +70,19 @@ public static class SystemLinks
 
     public static readonly IReadOnlyList<(string Name, string Glyph, string Path)> Folders =
     [
-        ("Downloads", "\uE896", "shell:Downloads"),
+        ("Downloads", "\uE896", Downloads),
         ("Desktop", "\uE8FC", "shell:Desktop"),
         ("Dokumente", "\uE8A5", "shell:Personal"),
         ("Musik", "\uE8D6", "shell:My Music"),
         ("Bilder", "\uE8B9", "shell:My Pictures"),
         ("Videos", "\uE714", "shell:My Video"),
     ];
+}
+
+public static class RecycleBin
+{
+    /// <summary>Ohne eigene Rückfrage von Windows, die stellt VortexUI vorher.</summary>
+    public static void Empty() => Task.Run(() => Native.SHEmptyRecycleBin(0, null, 1 /* NOCONFIRMATION */));
 }
 
 public static class Power

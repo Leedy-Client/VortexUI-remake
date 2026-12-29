@@ -61,7 +61,7 @@ public sealed class FlyoutWindow : Window
     /// <summary>Passt Größe und Platz an den Inhalt an. Wird auch gerufen, wenn der Inhalt im offenen Zustand wächst oder schrumpft.</summary>
     public DockEdge Fit()
     {
-        var config = _host.Settings.Current.Taskbar;
+        var config = _bar.Config;
         var b = _bar.Bounds;
         double cx = _center.X, cy = _center.Y;
         const double gap = 10;

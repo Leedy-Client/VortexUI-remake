@@ -76,7 +76,7 @@ public sealed class MusicWidget : Widget
         {
             SetTicking(false);
             _title.Text = "Keine Wiedergabe";
-            _artist.Text = App.Media.Available ? "Starte Musik in Spotify, im Browser oder einem anderen Player" : "Die Windows-Mediensteuerung ist nicht verfügbar";
+            _artist.Text = App.Media.Available ? Os.Pick("Starte Musik in Spotify, im Browser oder einem anderen Player", "Starte Musik in Spotify oder Apple Music") : Os.Pick("Die Windows-Mediensteuerung ist nicht verfügbar", "Erlaube VortexUI unter Datenschutz > Automation, Spotify und Musik zu steuern");
             _artist.TextWrapping = TextWrapping.Wrap;
             _source.Text = "";
             _bottom.Visibility = _controls.Visibility = _source.Visibility = Visibility.Collapsed;
@@ -123,7 +123,7 @@ public sealed class MusicWidget : Widget
         _shownCover = data;
         if (IconService.FromBytes(data, 260) is { } image)
         {
-            _cover.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+            _cover.Background = Paint.Picture(image);
             _cover.Child = null;
             Anim.FadeIn(_cover, 300, 0);
         }
