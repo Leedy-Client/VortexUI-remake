@@ -24,6 +24,7 @@ $root = $PSScriptRoot
 $dist = Join-Path $root 'dist\VortexUI'
 $self = if ($FrameworkDependent) { 'false' } else { 'true' }
 
+# Angaben der Form -p:Name=Wert immer in Anführungszeichen, PowerShell 7 zerlegt sie sonst beim Doppelpunkt.
 function Invoke-Dotnet {
     & dotnet @args
     if ($LASTEXITCODE -ne 0) { throw "dotnet $($args[0]) ist fehlgeschlagen (Code $LASTEXITCODE)." }
@@ -47,7 +48,7 @@ if ($Mac) {
     foreach ($cpu in $Mac) {
         $temp = Join-Path $root "dist/mac-$cpu"
         if (Test-Path $temp) { Remove-Item $temp -Recurse -Force }
-        Invoke-Dotnet publish (Join-Path $root 'src/VortexUI.Mac/VortexUI.Mac.csproj') -c Release -r "osx-$cpu" --self-contained -o $temp -p:PublishSingleFile=true -p:PublishReadyToRun=true "-p:VortexUpdateSource=$UpdateSource" "-p:VortexDiscordClientId=$DiscordClientId" -p:DebugType=none -v minimal
+        Invoke-Dotnet publish (Join-Path $root 'src/VortexUI.Mac/VortexUI.Mac.csproj') -c Release -r "osx-$cpu" --self-contained -o $temp '-p:PublishSingleFile=true' '-p:PublishReadyToRun=true' "-p:VortexUpdateSource=$UpdateSource" "-p:VortexDiscordClientId=$DiscordClientId" '-p:DebugType=none' -v minimal
         Get-ChildItem $temp -Recurse -File -Filter *.pdb | Remove-Item -Force
         $package = Join-Path $root "dist/VortexUI-Mac-$(@{ x64 = 'Intel'; arm64 = 'Apple-Chip' }[$cpu]).zip"
         Invoke-Dotnet run --project (Join-Path $root 'tools/MacGen') -c Release -- $temp (Join-Path $root 'src/VortexUI.Mac/Assets/Mac/VortexUI.icns') $version $package
@@ -67,7 +68,7 @@ if ($SingleFile -or $Installer) {
     if (Get-Process VortexUI -ErrorAction SilentlyContinue | Where-Object Path -eq $exe) { throw "$exe läuft noch. Bitte zuerst beenden." }
     $temp = Join-Path $root 'dist\einzeln'
     if (Test-Path $temp) { Remove-Item $temp -Recurse -Force }
-    Invoke-Dotnet publish (Join-Path $root 'src\VortexUI.App\VortexUI.App.csproj') -c Release -o $temp -p:VortexSingleFile=true "-p:VortexSelfContained=$self" "-p:VortexUpdateSource=$UpdateSource" "-p:VortexDiscordClientId=$DiscordClientId" -p:DebugType=none -v minimal
+    Invoke-Dotnet publish (Join-Path $root 'src\VortexUI.App\VortexUI.App.csproj') -c Release -o $temp '-p:VortexSingleFile=true' "-p:VortexSelfContained=$self" "-p:VortexUpdateSource=$UpdateSource" "-p:VortexDiscordClientId=$DiscordClientId" '-p:DebugType=none' -v minimal
     # Nach einem gewöhnlichen Build (z. B. in Visual Studio) legt dotnet dessen Debug-Dateien mit dazu.
     Get-ChildItem $temp -Recurse -File -Filter *.pdb | Remove-Item -Force
     $files = @(Get-ChildItem $temp -Recurse -File)
@@ -87,7 +88,7 @@ if ($SingleFile -or $Installer) {
 
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 foreach ($project in 'VortexUI.Guard', 'VortexUI.App') {
-    Invoke-Dotnet publish (Join-Path $root "src\$project\$project.csproj") -c Release -o $dist "-p:VortexSelfContained=$self" -p:DebugType=none -v minimal
+    Invoke-Dotnet publish (Join-Path $root "src\$project\$project.csproj") -c Release -o $dist "-p:VortexSelfContained=$self" '-p:DebugType=none' -v minimal
 }
 Copy-Item (Join-Path $root 'Windows-Taskleiste wiederherstellen.cmd') $dist
 
