@@ -3,9 +3,12 @@ namespace VortexUI.Platform;
 /// <summary>Die Auswahlfenster von macOS für Dateien und Ordner. Sie warten, bis jemand gewählt hat.</summary>
 public static class FilePanel
 {
+    /// <summary>In den Tests wählt niemand etwas aus, dort gilt jede Auswahl als abgebrochen.</summary>
+    internal static bool Unattended { get; set; }
+
     public static string[] Open(string title, string[] extensions, bool folders, bool several, bool resolveAliases, string folder)
     {
-        if (!ObjC.Available) return [];
+        if (!ObjC.Available || Unattended) return [];
         return ObjC.Pool<string[]>(() =>
         {
             var panel = ObjC.Send(ObjC.Class("NSOpenPanel"), "openPanel");
@@ -20,7 +23,7 @@ public static class FilePanel
 
     public static string? Save(string title, string name, string[] extensions, string folder)
     {
-        if (!ObjC.Available) return null;
+        if (!ObjC.Available || Unattended) return null;
         return ObjC.Pool(() =>
         {
             var panel = ObjC.Send(ObjC.Class("NSSavePanel"), "savePanel");

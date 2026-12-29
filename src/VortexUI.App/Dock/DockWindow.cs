@@ -514,6 +514,8 @@ public sealed partial class DockWindow : Window
         {
             var c = dock.Config;
             double w = dock._outer.Width, h = dock._outer.Height, edge = c.Margin - dock._away * (c.Margin + c.Size + 6);
+            // macOS zeichnet ohne Grafikkarte nur geänderte Stellen neu und vergaß dabei Symbole. Die Fläche über das ganze Fenster erzwingt ein vollständiges Bild.
+            if (Os.IsMac) dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
             // Rechteck aus Lage entlang der Kante und Abstand zu ihr.
             Rect At(double centre, double length, double from, double thick) => c.Edge switch
             {

@@ -159,6 +159,8 @@ public static class ShellIcons
         {
             var file = Launcher.ToPath(path);
             if (!File.Exists(file) && !Directory.Exists(file)) return null;
+            // Safari ist seit macOS 13 eine Verknüpfung. Ohne Auflösen trägt das Symbol einen Pfeil.
+            file = File.ResolveLinkTarget(file, returnFinalTarget: true)?.FullName ?? file;
             image = ObjC.Send(ObjC.Send(ObjC.Class("NSWorkspace"), "sharedWorkspace"), "iconForFile:", ObjC.String(file));
         }
         var frame = new CGRect(0, 0, size, size);

@@ -72,38 +72,50 @@ public static class LayoutMath
     /// Behält den Abstand zu der Kante bei, an der ein Widget liegt: Elemente im rechten Drittel bleiben rechts,
     /// mittige bleiben mittig. So übersteht ein Layout den Wechsel von 2560×1440 auf 1920×1080.
     /// </summary>
-    public static Box Resolve(WidgetInstance widget, double areaWidth, double areaHeight)
+    public static Box Resolve(WidgetInstance widget, double areaWidth, double areaHeight) => Resolve(widget, areaWidth, areaHeight, widget.Width, widget.Height);
+
+    private static Box Resolve(WidgetInstance widget, double areaWidth, double areaHeight, double width, double height)
     {
-        var x = Anchor(widget.X, widget.Width, widget.RefWidth, areaWidth);
-        var y = Anchor(widget.Y, widget.Height, widget.RefHeight, areaHeight);
-        return new Box(x, y, widget.Width, widget.Height).ClampInto(new Box(0, 0, areaWidth, areaHeight));
+        var x = Anchor(widget.X, widget.Width, width, widget.RefWidth, areaWidth);
+        var y = Anchor(widget.Y, widget.Height, height, widget.RefHeight, areaHeight);
+        return new Box(x, y, width, height).ClampInto(new Box(0, 0, areaWidth, areaHeight));
     }
 
-    private static double Anchor(double pos, double size, double reference, double actual)
+    private static double Anchor(double pos, double size, double shown, double reference, double actual)
     {
         if (reference <= 0 || Math.Abs(reference - actual) < 0.5) return pos;
         var center = pos + size / 2;
         if (center < reference / 3) return pos;
-        if (center > reference * 2 / 3) return actual - (reference - pos);
-        return actual / 2 + (center - reference / 2) - size / 2;
+        if (center > reference * 2 / 3) return actual - (reference - pos - size) - shown;
+        return actual / 2 + (center - reference / 2) - shown / 2;
     }
 
     /// <summary>
     /// Ordnet alle Widgets eines Monitors an. Was durch eine andere Auflösung oder Leiste aufeinander rutschen würde,
     /// weicht auf den nächsten freien Platz aus. Selbst gewählte Überlappungen bleiben, solange die Fläche dieselbe ist.
+    /// Passen auf einem kleinen Bildschirm nicht alle nebeneinander, schrumpfen sie gemeinsam.
     /// </summary>
-    public static List<Box> Arrange(IReadOnlyList<WidgetInstance> widgets, double areaWidth, double areaHeight, Box free)
+    /// <param name="least">Kleinste brauchbare Größe eines Widgets. Ohne Angabe behält jedes seine Größe.</param>
+    public static List<Box> Arrange(IReadOnlyList<WidgetInstance> widgets, double areaWidth, double areaHeight, Box free, Func<WidgetInstance, (double Width, double Height)>? least = null)
     {
-        var placed = new List<Box>(widgets.Count);
-        foreach (var widget in widgets)
+        for (var size = 1.0; ; size -= 0.1)
         {
-            var wanted = Resolve(widget, areaWidth, areaHeight);
-            var box = wanted.ClampInto(free);
-            var moved = box != wanted || Math.Abs(widget.RefWidth - areaWidth) > 0.5 || Math.Abs(widget.RefHeight - areaHeight) > 0.5;
-            if (moved && placed.Any(p => p.Intersects(box))) box = Nearest(box, placed, free) ?? box;
-            placed.Add(box);
+            var (placed, crowded) = (new List<Box>(widgets.Count), false);
+            foreach (var widget in widgets)
+            {
+                var foreign = Math.Abs(widget.RefWidth - areaWidth) > 0.5 || Math.Abs(widget.RefHeight - areaHeight) > 0.5;
+                var (w, h) = foreign && least?.Invoke(widget) is { } min
+                    ? (Math.Min(widget.Width, Math.Max(min.Width, widget.Width * size)), Math.Min(widget.Height, Math.Max(min.Height, widget.Height * size))) : (widget.Width, widget.Height);
+                var wanted = Resolve(widget, areaWidth, areaHeight, w, h);
+                var box = wanted.ClampInto(free);
+                if ((foreign || box != wanted) && placed.Any(p => p.Intersects(box)))
+                {
+                    if (Nearest(box, placed, free) is { } other) box = other; else crowded = true;
+                }
+                placed.Add(box);
+            }
+            if (!crowded || least is null || size < 0.55) return placed;
         }
-        return placed;
     }
 
     private static Box? Nearest(Box wanted, List<Box> occupied, Box free, double gap = 20)

@@ -1,5 +1,14 @@
 [
   {
+    "Version": "0.9.2",
+    "Date": "2026-12-29",
+    "Title": "Kleine Bildschirme und Symbole im Dock auf dem Mac",
+    "Changes": [
+      { "Kind": "Fixed", "Text": "Auf kleinen Bildschirmen wie 1280 × 800 liegen die mitgelieferten Widgets nicht mehr übereinander." },
+      { "Kind": "Fixed", "Text": "Mac: Symbole verschwinden nicht mehr aus dem Dock, und Safari hat keinen Verknüpfungspfeil mehr." }
+    ]
+  },
+  {
     "Version": "0.9.1",
     "Date": "2026-12-29",
     "Kind": "Feature",

@@ -63,6 +63,18 @@ try
         True(!used.Any(u => u.Intersects(spot)), spot.ToString());
     });
 
+    Test("Mitgelieferte Layouts passen auch auf kleine Laptops", () =>
+    {
+        foreach (var (w, h) in new[] { (1280, 800), (1366, 768), (1440, 900) })
+            foreach (var layout in DefaultLayouts.Create())
+            {
+                var free = Placement.FreeArea(new TaskbarSettings(), new Box(0, 0, w, h).Below(25));
+                var boxes = LayoutMath.Arrange(layout.Widgets, w, h, free, _ => (240, 170));
+                foreach (var (box, i) in boxes.Select((b, i) => (b, i)))
+                    True(box.ClampInto(free) == box && !boxes.Skip(i + 1).Any(box.Intersects), $"{w}x{h}, {layout.Name}, {layout.Widgets[i].Type}: {box}");
+            }
+    });
+
     Console.WriteLine("Leiste und Menü");
     var screen = new Box(0, 0, 2560, 1440);
     Test("Leiste liegt an jeder Kante im Bild", () =>

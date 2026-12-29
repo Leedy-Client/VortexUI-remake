@@ -227,7 +227,7 @@ public sealed partial class DesktopWindow : Window
             if (WidgetRegistry.For(_host, w) is not { } info) continue;
             (w.Width, w.Height) = (Math.Max(w.Width, info.MinWidth), Math.Max(w.Height, info.MinHeight));
         }
-        var boxes = LayoutMath.Arrange(shown, Area.Width, Area.Height, FreeArea);
+        var boxes = LayoutMath.Arrange(shown, Area.Width, Area.Height, FreeArea, _host.Desktop.LeastSize);
         for (var i = 0; i < shown.Count; i++) _widgets[shown[i].Id].Apply(boxes[i]);
     }
 

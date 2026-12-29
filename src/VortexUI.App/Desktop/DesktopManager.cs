@@ -138,6 +138,9 @@ public sealed class DesktopManager
         if (WidgetRegistry.Find(type) is { } info) AddWidget(options is null ? info : info with { Preset = options }, target);
     }
 
+    /// <summary>So klein darf ein Widget werden, wenn der Bildschirm nicht für alle reicht.</summary>
+    public (double Width, double Height) LeastSize(WidgetInstance widget) => WidgetRegistry.For(_host, widget) is { } info ? (info.MinWidth, info.MinHeight) : (widget.Width, widget.Height);
+
     public void AddWidget(WidgetInfo info, DesktopWindow? target = null)
     {
         var window = target ?? _windows.FirstOrDefault();
@@ -145,7 +148,7 @@ public sealed class DesktopManager
         double w = window?.Monitor.WidthDip ?? 2560, h = window?.Monitor.HeightDip ?? 1440;
         var area = window?.FreeArea ?? Placement.FreeArea(_host.Settings.Current.Taskbar, new Box(0, 0, w, h));
         var occupied = _host.Settings.Layouts.Active.Widgets.Where(x => x.Visible && x.Monitor == key).ToList();
-        var spot = LayoutMath.FindFreeSpot(info.Width, info.Height, LayoutMath.Arrange(occupied, w, h, area), area);
+        var spot = LayoutMath.FindFreeSpot(info.Width, info.Height, LayoutMath.Arrange(occupied, w, h, area, LeastSize), area);
         _host.Settings.UpdateLayouts(l => l.Active.Widgets.Add(new WidgetInstance
         {
             Type = info.Type, Monitor = key, X = spot.X, Y = spot.Y, Width = info.Width, Height = info.Height, RefWidth = w, RefHeight = h,

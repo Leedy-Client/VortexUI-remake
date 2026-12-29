@@ -47,7 +47,7 @@ jobs:
           cp -R "$HOME/Library/Application Support/VortexUI/logs" ergebnis/ || true
           cat ergebnis/logs/vortexui.log || true
           pgrep -x VortexUI
-          "$HOME/Applications/VortexUI.app/Contents/MacOS/VortexUI" --no-activate | grep "läuft schon"
+          "$HOME/Applications/VortexUI.app/Contents/MacOS/VortexUI" --no-activate 2>&1 | grep "läuft schon"
           ! grep "\[FEHLER\]" ergebnis/logs/vortexui.log
 
       - name: Absturzberichte sammeln
@@ -55,7 +55,7 @@ jobs:
         run: |
           sleep 20
           mkdir -p ergebnis
-          cp "$HOME"/Library/Logs/DiagnosticReports/*.ips ergebnis/ 2>/dev/null || true
+          cp "$HOME"/Library/Logs/DiagnosticReports/{VortexUI,dotnet}*.ips ergebnis/ 2>/dev/null || true
           python3 tools/absturz.py ergebnis/*.ips || true
 
       - uses: actions/upload-artifact@v4
@@ -87,7 +87,7 @@ jobs:
         run: |
           sleep 20
           mkdir -p ergebnis
-          cp "$HOME"/Library/Logs/DiagnosticReports/*.ips ergebnis/ 2>/dev/null || true
+          cp "$HOME"/Library/Logs/DiagnosticReports/{VortexUI,dotnet}*.ips ergebnis/ 2>/dev/null || true
           python3 tools/absturz.py ergebnis/*.ips || true
 
       - uses: actions/upload-artifact@v4

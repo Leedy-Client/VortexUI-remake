@@ -40,7 +40,7 @@ if (Argument("daten") is { } given)
 
 int passed = 0, failed = 0, number = 0;
 Exception? problem = null;
-TaskbarSettings.DockOnly = true;
+TaskbarSettings.DockOnly = FilePanel.Unattended = true;
 Log.Init("pruefung");
 AppBuilder.Configure<VortexApp>().UseSkia().With(VortexApp.Fonts).UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
 var host = ((VortexApp)Application.Current!).Host;
