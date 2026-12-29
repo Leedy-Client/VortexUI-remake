@@ -1,5 +1,5 @@
-# Prüft die Mac-Fassung auf echten Macs von GitHub: Tests, Bau, Signatur und ein Start mit Bildschirmfoto.
-# Bilder, Protokoll und die fertige App liegen danach als Artefakt beim Lauf. macOS 11 bietet GitHub nicht mehr an.
+# Prüft die Mac-Fassung auf echten Macs von GitHub: Bau, Signatur, ein Start mit Bildschirmfoto und die Tests der Oberfläche.
+# Bilder, Protokoll, Absturzberichte und die fertige App liegen danach als Artefakt beim Lauf. macOS 11 bietet GitHub nicht mehr an.
 name: Mac
 
 on:
@@ -12,13 +12,13 @@ permissions:
   contents: read
 
 jobs:
-  mac:
-    name: ${{ matrix.name }}
+  app:
+    name: App ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix:
+      matrix: &macs
         include:
           - { os: macos-15-intel, cpu: x64, name: Intel }
           - { os: macos-15, cpu: arm64, name: Apple-Chip }
@@ -27,9 +27,6 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-
-      - name: Oberfläche ohne Fenster bedienen
-        run: dotnet run --project tests/VortexUI.Mac.Tests -c Release -- "$PWD/ergebnis/bilder"
 
       - name: Programmpaket bauen
         shell: pwsh
@@ -44,23 +41,57 @@ jobs:
 
       - name: App starten
         run: |
+          mkdir -p ergebnis
           open -n "$HOME/Applications/VortexUI.app" --args --activate
-          sleep 30
-          screencapture -x ergebnis/bildschirm.png || true
+          for i in 1 2 3 4 5 6; do sleep 5; screencapture -x "ergebnis/bildschirm-$i.png" || true; done
+          cp -R "$HOME/Library/Application Support/VortexUI/logs" ergebnis/ || true
+          cat ergebnis/logs/vortexui.log || true
           pgrep -x VortexUI
           "$HOME/Applications/VortexUI.app/Contents/MacOS/VortexUI" --no-activate | grep "läuft schon"
-          cp -R "$HOME/Library/Application Support/VortexUI/logs" ergebnis/
-          cat ergebnis/logs/vortexui.log
           ! grep "\[FEHLER\]" ergebnis/logs/vortexui.log
 
       - name: Absturzberichte sammeln
-        if: always()
-        run: cp "$HOME"/Library/Logs/DiagnosticReports/VortexUI* ergebnis/ 2>/dev/null || true
+        if: failure()
+        run: |
+          sleep 20
+          mkdir -p ergebnis
+          cp "$HOME"/Library/Logs/DiagnosticReports/*.ips ergebnis/ 2>/dev/null || true
+          python3 tools/absturz.py ergebnis/*.ips || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.name }}
+          name: App ${{ matrix.name }}
           path: |
             ergebnis
             dist/*.zip
+
+  oberflaeche:
+    name: Oberfläche ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: *macs
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Oberfläche ohne Fenster bedienen
+        run: dotnet run --project tests/VortexUI.Mac.Tests -c Release -- "$PWD/ergebnis"
+
+      - name: Absturzberichte sammeln
+        if: failure()
+        run: |
+          sleep 20
+          mkdir -p ergebnis
+          cp "$HOME"/Library/Logs/DiagnosticReports/*.ips ergebnis/ 2>/dev/null || true
+          python3 tools/absturz.py ergebnis/*.ips || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Bilder ${{ matrix.name }}
+          path: ergebnis
