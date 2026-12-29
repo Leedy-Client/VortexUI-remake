@@ -165,10 +165,13 @@ public static class Placement
 {
     public const double TopBarHeight = 32;
 
-    /// <summary>Die obere Leiste übernimmt Aussehen und Status von der Taskleiste, liegt aber immer bündig am oberen Rand.</summary>
+    /// <summary>
+    /// Die obere Leiste übernimmt Aussehen und Status von der Taskleiste, liegt aber immer bündig am oberen Rand.
+    /// Sie hält keinen Platz frei, sondern weicht den Fenstern aus.
+    /// </summary>
     public static TaskbarSettings TopBar(TaskbarSettings bar) => new()
     {
-        Edge = DockEdge.Top, Size = TopBarHeight, Margin = 0, Style = bar.Style, Opacity = bar.Opacity, Brand = bar.Brand,
+        Edge = DockEdge.Top, Size = TopBarHeight, Margin = 0, AutoHide = true, Style = bar.Style, Opacity = bar.Opacity, Brand = bar.Brand,
         ShowTray = bar.ShowTray, ShowNetwork = bar.ShowNetwork, ShowVolume = bar.ShowVolume, ShowBattery = bar.ShowBattery,
         ShowNotifications = bar.ShowNotifications, ShowClock = bar.ShowClock, ShowSeconds = bar.ShowSeconds,
     };
@@ -239,5 +242,57 @@ public static class Placement
             _ => new Box(midX, midY, w, h),
         };
         return box.ClampInto(area);
+    }
+
+    /// <summary>
+    /// Startmenü direkt an der Leiste, auf der man das Startsymbol anklickt. Beim Dock und bei mittig angeordneten Symbolen steht es
+    /// über der Mitte der Leiste, sonst über dem Symbol selbst.
+    /// </summary>
+    /// <param name="screen">Bildschirmfläche unter der oberen Leiste.</param>
+    public static Box MenuAtSymbol(StartMenuSettings menu, TaskbarSettings bar, Box screen)
+    {
+        var (vertical, dock) = (IsVertical(bar), bar.Kind == BarKind.Dock);
+        var at = Taskbar(bar, screen, 0);
+        if (bar.Edge == DockEdge.Free || !dock && !bar.FitToContent && bar.Alignment == BarAlignment.Start)
+            at = vertical ? at with { Height = bar.Size } : at with { Width = bar.Size };
+        var gap = Math.Max(10, bar.Margin);
+        // Unter der Maus ragt ein Symbol vergrößert über das Dock hinaus.
+        var near = gap + (dock ? Math.Max(0, bar.Size * (0.61 * bar.Dock.Magnify - 0.87)) : 0);
+        // Das Menü kommt auf die Seite der Leiste, auf der mehr Platz ist.
+        var before = vertical ? at.CenterX > screen.CenterX : at.CenterY > screen.CenterY;
+        var room = vertical ? before ? at.X - screen.X : screen.Right - at.Right : before ? at.Y - screen.Y : screen.Bottom - at.Bottom;
+        double w = Math.Min(menu.Width, (vertical ? room - near : screen.Width - gap) - gap), h = Math.Min(menu.Height, (vertical ? screen.Height - gap : room - near) - gap);
+        var box = vertical
+            ? new Box(before ? at.X - near - w : at.Right + near, at.CenterY - h / 2, w, h)
+            : new Box(at.CenterX - w / 2, before ? at.Y - near - h : at.Bottom + near, w, h);
+        return box.ClampInto(new Box(screen.X + gap, screen.Y + gap, screen.Width - 2 * gap, screen.Height - 2 * gap));
+    }
+}
+
+/// <summary>Entscheidet, wann eine Leiste hinter ihren Bildschirmrand verschwindet und wann sie wiederkommt.</summary>
+public sealed class EdgeHide
+{
+    /// <summary>So lange bleibt die Leiste noch stehen, nachdem die Maus sie verlassen hat.</summary>
+    public const int Linger = 650;
+    private long _until, _edge;
+
+    public bool Hidden { get; private set; }
+
+    public void Show(long now) => (Hidden, _until) = (false, now + Linger);
+
+    /// <param name="now">Zeit in Millisekunden.</param>
+    /// <param name="inUse">Maus auf der Leiste oder eines ihrer Menüs offen.</param>
+    /// <param name="inTheWay">Die Leiste soll Platz machen.</param>
+    /// <param name="atEdge">Maus am Bildschirmrand.</param>
+    /// <param name="hold">So lange muss die Maus am Rand stehen, bis die Leiste zurückkommt.</param>
+    /// <returns>Ob sich <see cref="Hidden"/> geändert hat.</returns>
+    public bool Look(long now, bool inUse, bool inTheWay, bool atEdge, int hold = 0)
+    {
+        if (!atEdge) _edge = 0; else if (_edge == 0) _edge = now;
+        if (!Hidden && inUse) _until = now + Linger;
+        var hide = inTheWay && (Hidden ? !atEdge || now - _edge < hold : now >= _until);
+        if (hide == Hidden) return false;
+        if (hide) Hidden = true; else Show(now);
+        return true;
     }
 }

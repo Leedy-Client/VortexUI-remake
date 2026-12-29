@@ -3,7 +3,7 @@ namespace VortexUI.Core;
 public enum DockEdge { Bottom, Top, Left, Right, Free }
 public enum BarStyle { Glass, Neon, Solid, Minimal }
 public enum BarAlignment { Start, Center }
-public enum MenuPosition { Left, Right, Top, Bottom, Center, Free }
+public enum MenuPosition { Left, Right, Top, Bottom, Center, Free, Symbol }
 public enum WallpaperMode { Theme, Single, Slideshow, Video }
 public enum WallpaperFit { Fill, Fit, Stretch, Center }
 public enum MenuAnimation { SlideFade, Zoom, Fade }
@@ -121,6 +121,12 @@ public sealed class VortexSettings
         {
             Updates.AdoptDefaults();
             SchemaVersion = 4;
+        }
+        if (SchemaVersion < 5)
+        {
+            // „Links“ war die Vorgabe. Seit es das Dock gibt, öffnet sich das Menü dort, wo das Startsymbol sitzt.
+            if (StartMenu.Position == MenuPosition.Left) StartMenu.Position = MenuPosition.Symbol;
+            SchemaVersion = 5;
         }
         Animations.Speed = Clamp(Animations.Speed, 0.5, 2, 1);
         Animations.Windows ??= new();
@@ -304,7 +310,7 @@ public sealed class TaskbarSettings
 
 public sealed class StartMenuSettings
 {
-    public MenuPosition Position { get; set; } = MenuPosition.Left;
+    public MenuPosition Position { get; set; } = MenuPosition.Symbol;
     public double FreeX { get; set; } = 200;
     public double FreeY { get; set; } = 120;
     public double Width { get; set; } = 760;

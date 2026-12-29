@@ -22,8 +22,8 @@ public sealed class TaskbarWindow : Window, IBar
     private WallpaperFrame? _frame;
     private BrandButton? _start;
     private Box _box;
-    private bool _closing, _hidden, _fullscreen;
-    private long _outsideSince;
+    private bool _closing, _fullscreen, _menuOpen, _covered;
+    private readonly EdgeHide _hide = new();
     private readonly bool _top;
     private AppBar _appBar = null!;
     private TaskbarSettings _topConfig = null!;
@@ -82,6 +82,7 @@ public sealed class TaskbarWindow : Window, IBar
         Rebuild();
         Show();
         ApplyPosition();
+        _hide.Show(Environment.TickCount64);
         _host.Ticker.Tick += OnTick;
         _host.Audio.Changed += OnAudio;
         _host.Wallpaper.Changed += LoadBackdrop;
@@ -157,12 +158,7 @@ public sealed class TaskbarWindow : Window, IBar
         _tray = new StackPanel { Orientation = orientation, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
         _glass.Radius = c.Margin < 1 && c.Edge != DockEdge.Free ? 0 : Math.Min(_host.Settings.Current.Theme.CornerRadius, c.Size / 2);
-        _glass.Backdrop = c.Style is BarStyle.Glass or BarStyle.Neon;
-        _glass.ShowBorder = c.Style != BarStyle.Minimal;
-        _glass.ShowGlow = c.Style is BarStyle.Glass or BarStyle.Neon;
-        _glass.Neon = c.Style == BarStyle.Neon;
-        _glass.Tint = c.Style == BarStyle.Minimal ? 0.012 : Math.Max(0.012, c.Opacity); // Ein Hauch Deckkraft hält die Fläche anklickbar.
-        _glass.InvalidateVisual();
+        Dress();
 
         var start = _top ? _menus = new TopMenus(_host, (menu, owner) => OpenMenu(menu, owner, PlacementMode.Bottom)) : StartButton(vertical);
         var status = Status(vertical);
@@ -207,8 +203,20 @@ public sealed class TaskbarWindow : Window, IBar
         UpdateClock();
         UpdateStatus();
         _autoHide.IsEnabled = c.AutoHide;
-        if (!c.AutoHide || _hidden && c.Edge != _hiddenEdge) Reveal();
+        if (!c.AutoHide || _hide.Hidden && c.Edge != _hiddenEdge) Reveal();
         if (IsLoaded) ApplyPosition();
+    }
+
+    private void Dress()
+    {
+        var c = Config;
+        _glass.Backdrop = _covered || c.Style is BarStyle.Glass or BarStyle.Neon;
+        _glass.ShowBorder = c.Style != BarStyle.Minimal;
+        _glass.ShowGlow = c.Style is BarStyle.Glass or BarStyle.Neon;
+        _glass.Neon = c.Style == BarStyle.Neon;
+        // Ein Hauch Deckkraft hält die Fläche anklickbar. Über einem Programm ist sie dicht, sonst wäre die Schrift nicht zu lesen.
+        _glass.Tint = Math.Max(c.Style == BarStyle.Minimal ? 0 : c.Opacity, _covered ? 0.9 : 0.012);
+        _glass.InvalidateVisual();
     }
 
     private FrameworkElement StartButton(bool vertical)
@@ -278,6 +286,8 @@ public sealed class TaskbarWindow : Window, IBar
     public void OpenMenu(ContextMenu menu, FrameworkElement owner, PlacementMode mode = PlacementMode.MousePoint)
     {
         _flyout?.Close();
+        _menuOpen = true;
+        menu.Closed += (_, _) => _menuOpen = false;
         _appBar.OpenMenu(menu, owner, mode);
     }
 
@@ -365,7 +375,7 @@ public sealed class TaskbarWindow : Window, IBar
         if (_top || _closing || !IsLoaded || !IsVisible || _box.Width <= 0) return null;
         // Eine automatisch ausgeblendete Leiste liegt hinter der Bildschirmkante. Dorthin geht dann auch die Bewegung.
         var away = new Vector();
-        if (_hidden) { var (property, distance) = Offset(); away = property == TranslateTransform.XProperty ? new(distance, 0) : new(0, distance); }
+        if (_hide.Hidden) { var (property, distance) = Offset(); away = property == TranslateTransform.XProperty ? new(distance, 0) : new(0, distance); }
         RECT Pixels(Rect r)
         {
             r.Offset(away);
@@ -402,7 +412,7 @@ public sealed class TaskbarWindow : Window, IBar
     {
         foreach (var button in _buttons.Values) button.UpdateState();
         _menus?.Update();
-        _appBar.CheckFullscreen();
+        _appBar.Check();
     }
 
     public void UpdateTray()
@@ -450,7 +460,7 @@ public sealed class TaskbarWindow : Window, IBar
     private void OnTick()
     {
         UpdateClock();
-        _appBar.CheckFullscreen();
+        _appBar.Check();
     }
 
     private void UpdateClock()
@@ -553,15 +563,18 @@ public sealed class TaskbarWindow : Window, IBar
         var x = (p.X - Monitor.Bounds.Left) / Monitor.Scale;
         var y = (p.Y - Monitor.Bounds.Top) / Monitor.Scale;
         var inside = x >= 0 && y >= 0 && x <= Monitor.WidthDip && y <= Monitor.HeightDip;
-        var atEdge = inside && Config.Edge switch { DockEdge.Top => y < MonitorBox.Y + 2, DockEdge.Left => x < 2, DockEdge.Right => x > Monitor.WidthDip - 3, _ => y > Monitor.HeightDip - 3 };
+        var atEdge = inside && Config.Edge switch { DockEdge.Top => y < 2, DockEdge.Left => x < 2, DockEdge.Right => x > Monitor.WidthDip - 3, _ => y > Monitor.HeightDip - 3 };
         var pad = Config.Margin + 6;
         var over = x >= _box.X - pad && x <= _box.Right + pad && y >= _box.Y - pad && y <= _box.Bottom + pad;
-        if (_hidden) { if (atEdge && !_fullscreen) Reveal(); return; }
-        if (over || _flyout is not null || _host.Menu?.IsOpen == true || _host.Bars.Preview?.IsShown == true) { _outsideSince = 0; return; }
-        var now = Environment.TickCount64;
-        if (_outsideSince == 0) _outsideSince = now;
-        if (now - _outsideSince < 650) return;
-        (_hidden, _hiddenEdge) = (true, Config.Edge);
+        var inUse = over || _menuOpen || _flyout is not null || _host.Menu?.IsOpen == true || _host.Bars.Preview?.IsShown == true;
+        // Ganz oben sitzen Reiter und Schließen-Knöpfe. Wer dort kurz anstößt oder ein Fenster hinzieht, meint nicht die Leiste.
+        if (_top && (Native.GetAsyncKeyState(1) & 0x8000) != 0) atEdge = false;
+        var covered = !_top || !_host.Preview && !_host.Desktop.EditMode && AppBar.IsCovered(_host.Windows.Windows, WindowPlacer.ToPixels(Monitor, _box));
+        var changed = _hide.Look(Environment.TickCount64, inUse, covered, atEdge && !_fullscreen, _top ? 300 : 0);
+        if (_top && !_hide.Hidden && _covered != covered) { _covered = covered; Dress(); }
+        if (!changed) return;
+        if (!_hide.Hidden) { Reveal(); return; }
+        _hiddenEdge = Config.Edge;
         var (property, distance) = Offset();
         Anim.To(_slide, property, distance, 260);
         _host.Motion.PublishSoon();
@@ -569,11 +582,10 @@ public sealed class TaskbarWindow : Window, IBar
 
     private void Reveal()
     {
-        if (_hidden) _host.Motion.PublishSoon();
-        _hidden = false;
-        _outsideSince = 0;
+        _hide.Show(Environment.TickCount64);
         Anim.To(_slide, TranslateTransform.XProperty, 0, 260);
         Anim.To(_slide, TranslateTransform.YProperty, 0, 260);
+        _host.Motion.PublishSoon();
     }
 
     /// <summary>Bei Spielen und Vollbildvideos verschwindet die Leiste ganz.</summary>

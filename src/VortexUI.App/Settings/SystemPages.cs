@@ -78,7 +78,7 @@ public sealed partial class SettingsPages
             host.Settings.Update(section, s => { s.Taskbar.Kind = v; if (v == BarKind.Dock) s.Taskbar.TopBar = true; });
             window.Reload();
         });
-        form.Toggle("Obere Leiste", "Menüs, aktives Programm, Infobereich und Uhr am oberen Bildschirmrand", () => S.Taskbar.TopBar, v => { host.Settings.Update(section, s => s.Taskbar.TopBar = v); window.Reload(); });
+        form.Toggle("Obere Leiste", "Menüs, Infobereich und Uhr. Macht Fenstern Platz und kommt zurück, wenn die Maus oben am Rand stehen bleibt", () => S.Taskbar.TopBar, v => { host.Settings.Update(section, s => s.Taskbar.TopBar = v); window.Reload(); });
         if (dock && !S.Taskbar.TopBar) form.Info("Ohne die obere Leiste sind Uhr und Infobereich beim Dock nicht zu sehen.");
 
         form.Group("Position und Größe");

@@ -239,7 +239,7 @@ public sealed class StartMenuWindow : Window
         var hasBar = _monitor.IsPrimary || _host.Settings.Current.Monitors.TaskbarOnAll;
         var bar = _host.Settings.Current.Taskbar;
         var area = hasBar ? Placement.FreeArea(bar, monitor) : monitor;
-        _box = Placement.StartMenu(Config, bar.Edge, area, Math.Max(10, bar.Margin));
+        _box = hasBar && Config.Position == MenuPosition.Symbol ? Placement.MenuAtSymbol(Config, bar, monitor) : Placement.StartMenu(Config, bar.Edge, area, Math.Max(10, bar.Margin));
         WindowPlacer.Place(_handle, WindowPlacer.ToPixels(_monitor, _box), Native.HWND_TOPMOST);
         _glass.MoveTo(new Point(_box.X, _box.Y));
     }
@@ -251,12 +251,11 @@ public sealed class StartMenuWindow : Window
         _glass.SetBackdrop(frame, new Rect(0, 0, m.WidthDip, m.HeightDip), new Point(_box.X, _box.Y));
     }
 
-    private (double X, double Y) Direction() => Config.Position switch
+    private (double X, double Y) Direction() => (Config.Position, _host.Settings.Current.Taskbar.Edge) switch
     {
-        MenuPosition.Left when _host.Settings.Current.Taskbar.Edge == DockEdge.Left => (-26, 0),
-        MenuPosition.Right when _host.Settings.Current.Taskbar.Edge == DockEdge.Right => (26, 0),
-        MenuPosition.Top => (0, -26),
-        _ when _host.Settings.Current.Taskbar.Edge == DockEdge.Top => (0, -26),
+        (MenuPosition.Left or MenuPosition.Symbol, DockEdge.Left) => (-26, 0),
+        (MenuPosition.Right or MenuPosition.Symbol, DockEdge.Right) => (26, 0),
+        (MenuPosition.Top, _) or (_, DockEdge.Top) => (0, -26),
         _ => (0, 26),
     };
 

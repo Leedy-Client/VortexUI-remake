@@ -81,8 +81,8 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
         const SettingsSection section = SettingsSection.StartMenu;
         var form = new Form().Title("Startmenü", Os.Pick("Öffnet sich mit der Windows-Taste, mit Strg+Esc", $"Öffnet sich mit {Display(S.Hotkeys.StartMenu)}") + " oder über das Startsymbol in der Leiste.");
         form.Group("Position und Größe");
-        form.Segments("Position", S.StartMenu.Position == MenuPosition.Free ? "Im geöffneten Menü am Logo anfassen und ziehen" : null,
-            [(MenuPosition.Left, "Links"), (MenuPosition.Right, "Rechts"), (MenuPosition.Top, "Oben"), (MenuPosition.Bottom, "Unten"), (MenuPosition.Center, "Mitte"), (MenuPosition.Free, "Frei")],
+        form.Choice("Position", S.StartMenu.Position switch { MenuPosition.Free => "Im geöffneten Menü am Logo anfassen und ziehen", MenuPosition.Symbol => "Über dem Startsymbol, beim Dock über der Mitte", _ => null },
+            [(MenuPosition.Symbol, "Am Startsymbol"), (MenuPosition.Left, "Links"), (MenuPosition.Right, "Rechts"), (MenuPosition.Top, "Oben"), (MenuPosition.Bottom, "Unten"), (MenuPosition.Center, "Mitte"), (MenuPosition.Free, "Frei")],
             () => S.StartMenu.Position, v => { host.Settings.Update(section, s => s.StartMenu.Position = v); window.Reload(); });
         form.Slider("Breite", null, 560, 1200, 20, () => S.StartMenu.Width, Set<double>(section, (s, v) => s.StartMenu.Width = v), Pixels);
         form.Slider("Höhe", null, 480, 1100, 20, () => S.StartMenu.Height, Set<double>(section, (s, v) => s.StartMenu.Height = v), Pixels);

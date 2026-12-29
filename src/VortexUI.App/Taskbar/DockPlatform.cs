@@ -23,7 +23,7 @@ public sealed partial class DockWindow : IBar
 
     private void Detach() => _appBar.Remove();
     private void Reserve() => _appBar.Reserve(Config.Edge, Placement.ReservedThickness(Config), _host.AreaOf(Monitor));
-    private void CheckFullscreen() => _appBar.CheckFullscreen();
+    private void CheckFullscreen() => _appBar.Check();
     private bool WantsAttention(BarItem item) => !IsFront(item) && item.Windows.Any(w => _host.Windows.IsFlashing(w.Handle));
 
     private void OpenMenu(ContextMenu menu, FrameworkElement owner)

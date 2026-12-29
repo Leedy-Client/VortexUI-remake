@@ -87,11 +87,24 @@ try
         var top = Placement.TopBar(new TaskbarSettings { Size = 80, Margin = 20, AutoHide = true });
         var head = Placement.Taskbar(top, screen, 0);
         Is(new Box(0, 0, screen.Width, Placement.TopBarHeight), head);
-        Is(Placement.TopBarHeight, Placement.ReservedThickness(top));
+        Is(0.0, Placement.ReservedThickness(top), "Die obere Leiste weicht Fenstern aus und hält nichts frei");
         foreach (var edge in Enum.GetValues<DockEdge>())
             True(!Placement.Taskbar(new TaskbarSettings { Edge = edge, FreeY = 0 }, screen.Below(head.Height), 700).Intersects(head), edge.ToString());
     });
     Test("Automatisch ausgeblendete Leiste reserviert nichts", () => Is(0.0, Placement.ReservedThickness(new TaskbarSettings { AutoHide = true })));
+    Test("Leiste macht Platz und kommt am Bildschirmrand zurück", () =>
+    {
+        var hide = new EdgeHide();
+        hide.Show(1000);
+        True(!hide.Look(5000, inUse: false, inTheWay: false, atEdge: false), "Auf dem freien Desktop bleibt sie stehen");
+        True(hide.Look(5120, false, true, false) && hide.Hidden, "Einem neuen Fenster weicht sie sofort");
+        True(!hide.Look(5240, false, true, true, 300), "Kurzes Anstoßen holt sie nicht zurück");
+        True(!hide.Look(5360, false, true, false, 300) && !hide.Look(5600, false, true, true, 300), "Die Wartezeit beginnt bei jedem Anstoßen neu");
+        True(hide.Look(5900, false, true, true, 300) && !hide.Hidden, "Steht die Maus am Rand, kommt sie");
+        True(!hide.Look(6500, true, true, false) && !hide.Look(7100, false, true, false), "Nach dem Benutzen bleibt sie noch kurz");
+        True(hide.Look(7200, false, true, false) && hide.Hidden, "Danach macht sie wieder Platz");
+        True(hide.Look(7300, false, false, false) && !hide.Hidden, "Ist das Fenster weg, kommt sie von selbst");
+    });
     Test("Dock ist so lang wie sein Inhalt und steht in der Mitte", () =>
     {
         var b = Placement.Taskbar(new TaskbarSettings { Kind = BarKind.Dock }, screen, 640);
@@ -133,12 +146,38 @@ try
     });
 
     Console.WriteLine("Startmenü");
+    Test("Menü öffnet sich an der Leiste, ohne sie zu verdecken", () =>
+    {
+        foreach (var kind in Enum.GetValues<BarKind>())
+            foreach (var edge in Enum.GetValues<DockEdge>())
+                foreach (var alignment in Enum.GetValues<BarAlignment>())
+                {
+                    if (kind == BarKind.Dock && edge == DockEdge.Free) continue;
+                    var bar = new TaskbarSettings { Kind = kind, Edge = edge, Alignment = alignment, AutoHide = true, FreeX = 1800, FreeY = 1100 };
+                    var menu = Placement.MenuAtSymbol(new StartMenuSettings(), bar, screen);
+                    var what = $"{kind}, {edge}, {alignment}: {menu}";
+                    True(menu.X >= 0 && menu.Y >= 0 && menu.Right <= screen.Right && menu.Bottom <= screen.Bottom, what);
+                    True(!menu.Intersects(Placement.Taskbar(bar, screen, 700)), what);
+                    if (edge is not DockEdge.Free && (kind == BarKind.Dock || alignment == BarAlignment.Center))
+                        Is(0.0, Placement.IsVertical(bar) ? menu.CenterY - screen.CenterY : menu.CenterX - screen.CenterX, what);
+                }
+        Is(10.0, Placement.MenuAtSymbol(new StartMenuSettings(), new TaskbarSettings(), screen).X, "Symbol ganz links, Menü auch");
+    });
+    Test("Frühere Vorgabe „Links“ wird zu „Am Startsymbol“, eine eigene Wahl bleibt", () =>
+    {
+        MenuPosition After(int schema, MenuPosition position) { var s = new VortexSettings { SchemaVersion = schema, StartMenu = { Position = position } }; s.Normalize(); return s.StartMenu.Position; }
+        Is(MenuPosition.Symbol, After(4, MenuPosition.Left));
+        Is(MenuPosition.Right, After(4, MenuPosition.Right));
+        Is(MenuPosition.Left, After(5, MenuPosition.Left));
+    });
     Test("Menü passt auch auf kleine Schirme", () =>
     {
         foreach (var position in Enum.GetValues<MenuPosition>())
         {
             var b = Placement.StartMenu(new StartMenuSettings { Position = position, FreeX = -500, FreeY = 5000 }, DockEdge.Bottom, new Box(0, 0, 800, 560));
             True(b.X >= 0 && b.Y >= 0 && b.Right <= 800 && b.Bottom <= 560, $"{position}: {b}");
+            var at = Placement.MenuAtSymbol(new StartMenuSettings(), new TaskbarSettings(), new Box(0, 0, 800, 560));
+            True(at.X >= 0 && at.Y >= 0 && at.Right <= 800 && at.Bottom <= 560 - 56, $"Am Startsymbol: {at}");
         }
     });
 

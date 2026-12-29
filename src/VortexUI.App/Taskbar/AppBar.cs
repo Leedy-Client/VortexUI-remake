@@ -86,13 +86,33 @@ public sealed class AppBar(IntPtr handle, MonitorDevice monitor, Action moved, A
         if (wParam == 2) fullscreen(lParam != 0); // ABN_FULLSCREENAPP
     }
 
-    /// <summary>Meldet, ob vorn ein fremdes Fenster den ganzen Bildschirm bedeckt.</summary>
-    public void CheckFullscreen()
+    /// <summary>Läuft jede Sekunde: Bedeckt vorn ein fremdes Fenster den ganzen Bildschirm, und hält Windows den Platz der Leiste noch frei?</summary>
+    public void Check()
     {
         var hwnd = Native.GetForegroundWindow();
         Native.GetWindowThreadProcessId(hwnd, out var pid);
         fullscreen(pid != Environment.ProcessId && Native.MonitorFromWindow(hwnd, 2) == monitor.Handle && WindowActions.IsFullscreen(hwnd, monitor.Bounds));
+        // Nach dem Umschalten der Leisten verliert Windows die Reservierung manchmal wieder. Noch einmal angemeldet, hält sie.
+        if (_place.Thickness <= 0 || Environment.TickCount64 - _moved < 2000 || IsFree()) return;
+        (_moved, _place) = (Environment.TickCount64, Nowhere);
+        moved();
     }
+
+    private bool IsFree()
+    {
+        var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
+        if (!Native.GetMonitorInfo(monitor.Handle, ref info)) return true;
+        var (m, work, px) = (monitor.Bounds, info.rcWork, (int)Math.Round(_place.Thickness * monitor.Scale));
+        return _place.Edge switch
+        {
+            DockEdge.Left => work.Left >= m.Left + px, DockEdge.Top => work.Top >= m.Top + px,
+            DockEdge.Right => work.Right <= m.Right - px, _ => work.Bottom <= m.Bottom - px,
+        };
+    }
+
+    /// <summary>Liegt ein Programmfenster dort, wo die Leiste steht?</summary>
+    public static bool IsCovered(IEnumerable<AppWindow> windows, RECT bar) => windows.Any(w => !w.IsMinimized && WindowStyler.VisibleBounds(w.Handle) is var seen
+        && seen.Left < bar.Right && seen.Right > bar.Left && seen.Top < bar.Bottom && seen.Bottom > bar.Top);
 
     public void OpenMenu(ContextMenu menu, FrameworkElement owner, PlacementMode mode = PlacementMode.MousePoint)
     {

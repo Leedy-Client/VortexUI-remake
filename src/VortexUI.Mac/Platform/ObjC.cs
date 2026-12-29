@@ -40,16 +40,22 @@ public static class ObjC
         lock (Selectors) return Selectors.TryGetValue(name, out var s) ? s : Selectors[name] = sel_registerName(name);
     }
 
+    /// <summary>
+    /// Auf der ersten Speicherseite liegt nie ein Objekt. Dort landen die Ersatznummern von Fenstern, zu denen es kein NSWindow gibt:
+    /// in den Tests ohne Fenstersystem und nach dem Schließen.
+    /// </summary>
+    private static bool Exists(IntPtr self) => (nuint)self >= 4096;
+
     public static IntPtr Class(string name) => objc_getClass(name);
-    public static IntPtr Send(IntPtr self, string selector) => self == 0 ? 0 : Msg(self, Sel(selector));
-    public static IntPtr Send(IntPtr self, string selector, IntPtr a) => self == 0 ? 0 : Msg(self, Sel(selector), a);
-    public static IntPtr Send(IntPtr self, string selector, IntPtr a, IntPtr b) => self == 0 ? 0 : Msg(self, Sel(selector), a, b);
-    public static IntPtr Send(IntPtr self, string selector, IntPtr a, IntPtr b, IntPtr c) => self == 0 ? 0 : Msg(self, Sel(selector), a, b, c);
-    public static double SendDouble(IntPtr self, string selector) => self == 0 ? 0 : MsgDouble(self, Sel(selector));
-    public static int SendInt(IntPtr self, string selector) => self == 0 ? 0 : MsgInt(self, Sel(selector));
-    public static bool SendBool(IntPtr self, string selector) => self != 0 && MsgBool(self, Sel(selector)) != 0;
-    public static void SendFrame(IntPtr self, string selector, CGRect frame) { if (self != 0) MsgFrame(self, Sel(selector), frame, 1); }
-    public static void SendFlag(IntPtr self, string selector, bool value) { if (self != 0) MsgByte(self, Sel(selector), value ? (byte)1 : (byte)0); }
+    public static IntPtr Send(IntPtr self, string selector) => !Exists(self) ? 0 : Msg(self, Sel(selector));
+    public static IntPtr Send(IntPtr self, string selector, IntPtr a) => !Exists(self) ? 0 : Msg(self, Sel(selector), a);
+    public static IntPtr Send(IntPtr self, string selector, IntPtr a, IntPtr b) => !Exists(self) ? 0 : Msg(self, Sel(selector), a, b);
+    public static IntPtr Send(IntPtr self, string selector, IntPtr a, IntPtr b, IntPtr c) => !Exists(self) ? 0 : Msg(self, Sel(selector), a, b, c);
+    public static double SendDouble(IntPtr self, string selector) => !Exists(self) ? 0 : MsgDouble(self, Sel(selector));
+    public static int SendInt(IntPtr self, string selector) => !Exists(self) ? 0 : MsgInt(self, Sel(selector));
+    public static bool SendBool(IntPtr self, string selector) => Exists(self) && MsgBool(self, Sel(selector)) != 0;
+    public static void SendFrame(IntPtr self, string selector, CGRect frame) { if (Exists(self)) MsgFrame(self, Sel(selector), frame, 1); }
+    public static void SendFlag(IntPtr self, string selector, bool value) { if (Exists(self)) MsgByte(self, Sel(selector), value ? (byte)1 : (byte)0); }
 
     public static IntPtr String(string text) => MsgUtf8(Class("NSString"), Sel("stringWithUTF8String:"), text);
     public static string? Text(IntPtr nsString) => nsString == 0 ? null : Marshal.PtrToStringUTF8(Send(nsString, "UTF8String"));

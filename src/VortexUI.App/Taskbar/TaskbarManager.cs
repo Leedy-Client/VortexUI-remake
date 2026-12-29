@@ -23,7 +23,6 @@ public sealed class TaskbarManager
         _shape = (config.Kind, config.TopBar);
         foreach (var monitor in (_host.Preview ? _host.Desktop.Windows.Select(w => w.Monitor).ToList() : DesktopManager.EnabledMonitors(_host)).Where(m => m.IsPrimary || _host.Settings.Current.Monitors.TaskbarOnAll))
         {
-            // Die obere Leiste zuerst: Sie meldet ihren Platz an, bevor die andere darunter anfängt.
             Window[] bars = [.. config.TopBar ? [new TaskbarWindow(_host, monitor, top: true)] : Array.Empty<Window>(), config.Kind == BarKind.Dock ? new DockWindow(_host, monitor) : new TaskbarWindow(_host, monitor)];
             foreach (var bar in bars)
             {

@@ -247,8 +247,8 @@ public static class WindowActions
         if (hwnd == 0 || !Native.IsWindowVisible(hwnd) || Native.IsIconic(hwnd) || Native.IsCloaked(hwnd)) return false;
         if (Native.ClassName(hwnd) is "Progman" or "WorkerW" or "XamlExplorerHostIslandWindow" or "MultitaskingViewFrame" or "ForegroundStaging" or "Windows.UI.Core.CoreWindow") return false;
         if (!Native.GetWindowRect(hwnd, out var r)) return false;
-        // Maximierte Fenster ragen mit ihrem unsichtbaren Rahmen über den Schirm hinaus. Das ist kein Vollbild.
-        if (Native.IsZoomed(hwnd) && r.Left < monitor.Left && r.Top < monitor.Top) return false;
+        // Maximierte Fenster füllen den Schirm auch, wenn keine Leiste Platz reserviert. Das ist kein Vollbild. Dort legen Programme ihren Rahmen ab.
+        if (Native.IsZoomed(hwnd) && (r.Left < monitor.Left && r.Top < monitor.Top || (Native.GetWindowLongPtr(hwnd, Native.GWL_STYLE).ToInt64() & 0x40000 /* WS_THICKFRAME */) != 0)) return false;
         return r.Left <= monitor.Left && r.Top <= monitor.Top && r.Right >= monitor.Right && r.Bottom >= monitor.Bottom;
     }
 }

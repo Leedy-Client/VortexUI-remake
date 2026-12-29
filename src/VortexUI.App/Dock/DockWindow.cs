@@ -383,7 +383,7 @@ public sealed partial class DockWindow : Window
         var over = inside && !_hidden && along >= wave.At(0) - Pad && along <= wave.At(_length) + Pad && depth <= Config.Margin + Config.Size + _icon * (Config.Dock.Magnify - 1) * _presence;
         LetThrough(!over);
         if (!Config.AutoHide) return;
-        if (_hidden) { if (inside && depth < 2 && !_fullscreen) (_hidden, _outside) = (false, 0); }
+        if (_hidden) { if (inside && (Config.Edge == DockEdge.Top ? y : depth) < 2 && !_fullscreen) (_hidden, _outside) = (false, 0); }
         else if (over || _menuOpen || _host.Menu?.IsOpen == true) _outside = 0;
         else if (_outside == 0) _outside = Environment.TickCount64;
         else if (Environment.TickCount64 - _outside > 650) _hidden = true;
@@ -430,7 +430,7 @@ public sealed partial class DockWindow : Window
         }
 
         _presence = Ease(_presence, _over && Moves ? 1 : 0);
-        _named = Ease(_named, _over && !_dragging && Config.Dock.ShowNames && _hovered is { Part: not Part.Line } ? 1 : 0, 22);
+        _named = Ease(_named, _over && !_dragging && _host.Menu is not { IsOpen: true } && Config.Dock.ShowNames && _hovered is { Part: not Part.Line } ? 1 : 0, 22);
         _away = Ease(_away, _hidden ? 1 : 0, 11);
         foreach (var tile in _tiles)
         {

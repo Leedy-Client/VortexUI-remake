@@ -348,6 +348,11 @@ try
         Click(dock, Named<Button>(dock, "Startmenü"));
         Wait(400);
         True(host.Menu!.IsOpen, "Das Menü ist zu");
+        // Das Dock steht unten in der Mitte, das Menü also mittig darüber.
+        var (menu, screen) = (host.Menu, Find<DesktopWindow>());
+        double middle = menu.Position.X + menu.ClientSize.Width / 2, bottom = menu.Position.Y + menu.ClientSize.Height, edge = screen.Position.Y + screen.ClientSize.Height - host.Settings.Current.Taskbar.Size;
+        True(Math.Abs(middle - screen.Position.X - screen.ClientSize.Width / 2) < 2, $"Mitte des Menüs bei {middle}");
+        True(bottom < edge && bottom > edge - 60, $"Das Menü endet bei {bottom}, das Dock beginnt darunter bei {edge}");
         Click(dock, Named<Button>(dock, "Startmenü"));
         Wait(400);
         True(!host.Menu.IsOpen, "Das Menü ist noch offen");
