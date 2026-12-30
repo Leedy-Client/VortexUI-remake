@@ -18,7 +18,7 @@ Fragen zu VortexUI-remake? Komm auf den Discord-Server Vortex-Tools: [discord.gg
 
 Im [neuesten Release](https://github.com/Leedy-Client/VortexUI-remake/releases/latest) liegen `VortexUI-<Version>.exe` (ohne Installation) und `VortexUI-<Version>.msi` (Installer). Beide haben kein Windows-Zertifikat, SmartScreen kann deshalb beim ersten Start warnen.
 
-Version 0.9.3 mit Dock, oberer Leiste, neuen Widgets und der Mac-Fassung ist zurzeit eine [Vorabversion](https://github.com/Leedy-Client/VortexUI-remake/releases/tag/v0.9.3). Installierte Versionen bieten sie nicht als Update an.
+Offiziell ist zurzeit Version 0.9.2. [Version 0.9.3](https://github.com/Leedy-Client/VortexUI-remake/releases/tag/v0.9.3) ist eine Vorabversion, neu ist darin der Link zum Discord-Server in den Einstellungen. Installierte Versionen bieten sie nicht als Update an.
 
 VortexUI-remake benutzt denselben Datenordner wie das Original (`%APPDATA%\VortexUI`) und läuft nicht gleichzeitig mit ihm. Der Installer ersetzt ein installiertes Original.
 
