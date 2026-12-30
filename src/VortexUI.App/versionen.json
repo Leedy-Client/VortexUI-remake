@@ -5,7 +5,8 @@
     "Kind": "Minor",
     "Title": "Nutzerzahlen, nur mit deinem Ja",
     "Changes": [
-      { "Kind": "New", "Text": "VortexUI fragt einmal, ob es für die öffentlichen Nutzerzahlen auf vortextools.de mitzählen darf. Ohne dein Ja wird nichts gesendet. Umschalten kannst du das in den Einstellungen unter „Allgemein“." }
+      { "Kind": "New", "Text": "VortexUI fragt einmal, ob es für die öffentlichen Nutzerzahlen auf vortextools.de mitzählen darf. Ohne dein Ja wird nichts gesendet. Umschalten kannst du das in den Einstellungen unter „Allgemein“." },
+      { "Kind": "Improved", "Text": "Updates kommen jetzt von github.com/zqmv3/VortexUI-remake, weil das GitHub-Konto einen neuen Namen hat." }
     ]
   },
   {

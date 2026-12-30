@@ -11,10 +11,10 @@ public sealed partial class SettingsPages
 
         form.Group("Urheber und Lizenz");
         form.Info("VortexUI: Copyright © 2026 nomsko111-crypto\n" +
-            "VortexUI-remake ist eine seit dem 28.12.2026 veränderte Fassung davon. Änderungen: Copyright © 2026 Leedy-Client\n" +
+            "VortexUI-remake ist eine seit dem 28.12.2026 veränderte Fassung davon. Änderungen: Copyright © 2026 zqmv3\n" +
             "Es gibt keine Gewährleistung, soweit das Gesetz das zulässt (Abschnitte 15 bis 17 der Lizenz).");
         Document("GNU General Public License, Version 3", "Du darfst VortexUI-remake unter den Bedingungen dieser Lizenz weitergeben und verändern.", "LICENSE.txt");
-        Page("Quelltext von VortexUI-remake", "github.com/Leedy-Client/VortexUI-remake", "https://github.com/Leedy-Client/VortexUI-remake");
+        Page("Quelltext von VortexUI-remake", "github.com/zqmv3/VortexUI-remake", "https://github.com/zqmv3/VortexUI-remake");
         Page("Originalprojekt", "github.com/nomsko111-crypto/VortexUI", "https://github.com/nomsko111-crypto/VortexUI");
 
         form.Group("Mitgelieferte Software");

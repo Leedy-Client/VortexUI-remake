@@ -17,7 +17,7 @@
   .\build.ps1 -Mac x64,arm64       Programmpakete für den Mac ab macOS 11, Intel und Apple-Chips: dist\VortexUI-Mac-Intel.zip, dist\VortexUI-Mac-Apple-Chip.zip.
                                    Geht auch unter macOS mit PowerShell 7. -Release baut sie von selbst mit.
 #>
-param([switch]$Installer, [switch]$SingleFile, [switch]$FrameworkDependent, [switch]$SkipTests, [ValidateSet('x64', 'arm64')][string[]]$Mac, [string]$Release, [string]$KeyFile, [string]$DiscordClientId, [string]$UpdateSource = 'https://github.com/Leedy-Client/VortexUI-remake/releases/latest/download/')
+param([switch]$Installer, [switch]$SingleFile, [switch]$FrameworkDependent, [switch]$SkipTests, [ValidateSet('x64', 'arm64')][string[]]$Mac, [string]$Release, [string]$KeyFile, [string]$DiscordClientId, [string]$UpdateSource = 'https://github.com/zqmv3/VortexUI-remake/releases/latest/download/')
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot

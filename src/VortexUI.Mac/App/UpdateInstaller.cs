@@ -13,7 +13,7 @@ namespace VortexUI.App;
 public sealed partial class UpdateService
 {
     private static readonly string PackageKind = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "mac-arm64" : "mac-x64";
-    private const string PackageName = "VortexUI-Mac.zip", DownloadPage = "https://github.com/Leedy-Client/VortexUI-remake/releases/latest";
+    private const string PackageName = "VortexUI-Mac.zip", DownloadPage = "https://github.com/zqmv3/VortexUI-remake/releases/latest";
 
     private static readonly string Bundle = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..")));
     private static string Previous => Path.Combine(VortexPaths.Updates, "vorher", "VortexUI.app");

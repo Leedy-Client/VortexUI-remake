@@ -17,9 +17,9 @@ Fragen zu VortexUI-remake? Komm auf den Discord-Server Vortex-Tools: [discord.gg
 
 ## Installation
 
-Im [neuesten Release](https://github.com/Leedy-Client/VortexUI-remake/releases/latest) liegen `VortexUI-<Version>.exe` (ohne Installation) und `VortexUI-<Version>.msi` (Installer). Beide haben kein Windows-Zertifikat, SmartScreen kann deshalb beim ersten Start warnen.
+Im [neuesten Release](https://github.com/zqmv3/VortexUI-remake/releases/latest) liegen `VortexUI-<Version>.exe` (ohne Installation) und `VortexUI-<Version>.msi` (Installer). Beide haben kein Windows-Zertifikat, SmartScreen kann deshalb beim ersten Start warnen.
 
-Offiziell ist zurzeit Version 0.9.2. [Version 0.9.4](https://github.com/Leedy-Client/VortexUI-remake/releases/tag/v0.9.4) ist eine Vorabversion. Neu sind darin der Link zum Discord-Server in den Einstellungen und die Frage nach den Nutzerzahlen. Installierte Versionen bieten sie nicht als Update an.
+Offiziell ist zurzeit Version 0.9.2. [Version 0.9.4](https://github.com/zqmv3/VortexUI-remake/releases/tag/v0.9.4) ist eine Vorabversion. Neu sind darin der Link zum Discord-Server in den Einstellungen und die Frage nach den Nutzerzahlen. Installierte Versionen bieten sie nicht als Update an.
 
 VortexUI-remake benutzt denselben Datenordner wie das Original (`%APPDATA%\VortexUI`) und läuft nicht gleichzeitig mit ihm. Der Installer ersetzt ein installiertes Original.
 
@@ -59,7 +59,7 @@ Mit dem .NET SDK 10. Die Mac-Pakete entstehen auch unter Windows:
 
 ## Rechtliches
 
-VortexUI: Copyright © 2026 nomsko111-crypto. Änderungen seit dem 28.12.2026: Copyright © 2026 Leedy-Client.
+VortexUI: Copyright © 2026 nomsko111-crypto. Änderungen seit dem 28.12.2026: Copyright © 2026 zqmv3.
 
 VortexUI-remake steht wie das Original unter der [GNU General Public License, Version 3](LICENSE). Du darfst es unter den Bedingungen dieser Lizenz weitergeben und verändern. Es gibt keine Gewährleistung, soweit das Gesetz das zulässt (Abschnitte 15 bis 17 der Lizenz).
 

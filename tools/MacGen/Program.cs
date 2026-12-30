@@ -61,7 +61,7 @@ string Info() => $"""
     	<key>NSDocumentsFolderUsageDescription</key><string>VortexUI öffnet Dateien und Ordner, die du im Schnellzugriff oder in der Suche auswählst.</string>
     	<key>NSDownloadsFolderUsageDescription</key><string>Das Dock zeigt auf Rechtsklick die neuesten Downloads.</string>
     	<key>NSHighResolutionCapable</key><true/>
-    	<key>NSHumanReadableCopyright</key><string>Copyright © 2026 nomsko111-crypto, Änderungen © 2026 Leedy-Client. GNU GPL, Version 3.</string>
+    	<key>NSHumanReadableCopyright</key><string>Copyright © 2026 nomsko111-crypto, Änderungen © 2026 zqmv3. GNU GPL, Version 3.</string>
     	<key>NSPrincipalClass</key><string>NSApplication</string>
     	<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
     </dict>
