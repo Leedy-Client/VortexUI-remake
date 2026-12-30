@@ -30,6 +30,7 @@ public sealed partial class UpdateService : IDisposable
     private IReadOnlyList<ReleaseFile> _packages = [];
     private int _sourceNumber; // Zählt Wechsel der Quelle. Was vorher begonnen hat, trägt danach nichts mehr ein.
     private UpdateToast? _toast;
+    private bool _fresh; // Gerade aktualisiert, die Meldung dazu kommt noch.
     private bool _notified;
 
     public UpdateState State { get; } = UpdateState.Load();
@@ -441,9 +442,12 @@ public sealed partial class UpdateService : IDisposable
         _notified = false; // Läuft VortexUI bis dahin durch, erscheint der Hinweis ohne Neustart wieder.
     }
 
-    private void TryNotify()
+    /// <summary>Eine Meldung zum Update ist offen oder kommt gleich. Auf kleinen Bildschirmen läge sie über einer Frage in der Mitte, deshalb wartet eins auf das andere.</summary>
+    internal bool HasMessage => _fresh || _toast is not null;
+
+    internal void TryNotify()
     {
-        if (_notified || _toast is not null || Phase is not (UpdatePhase.Idle or UpdatePhase.Ready) || Available is not { } release || !UpdatePolicy.ShouldNotify(Config, State, release.Version, DateTime.UtcNow) || IsBusy()) return;
+        if (_notified || _toast is not null || Application.Current.Windows.OfType<VxDialog>().Any() || Phase is not (UpdatePhase.Idle or UpdatePhase.Ready) || Available is not { } release || !UpdatePolicy.ShouldNotify(Config, State, release.Version, DateTime.UtcNow) || IsBusy()) return;
         _notified = true;
         ShowToast(UpdateToast.Offer(_host));
     }

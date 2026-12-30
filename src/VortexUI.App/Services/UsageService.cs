@@ -70,7 +70,7 @@ public sealed class UsageService : IDisposable
     /// <summary>„Ja“ und „Nein“ sehen gleich aus. Esc und die Eingabetaste bedeuten Nein, damit niemand beim Tippen aus Versehen zustimmt.</summary>
     private void Ask()
     {
-        if (_host.Updates.IsBusy() || Application.Current.Windows.OfType<VxDialog>().Any()) { _timer.Interval = TimeSpan.FromMinutes(1); return; }
+        if (_host.Updates.HasMessage || _host.Updates.IsBusy() || Application.Current.Windows.OfType<VxDialog>().Any()) { _timer.Interval = TimeSpan.FromMinutes(1); return; }
         var answer = VxDialog.Choose("Darf VortexUI dich mitzählen?",
             "Auf vortextools.de steht, wie viele Leute VortexUI nutzen. Wenn du Ja sagst, meldet sich VortexUI dort höchstens einmal am Tag. Übertragen werden Programm, Version, Windows oder Mac und ob es die erste Meldung überhaupt oder in diesem Monat ist, dazu wie bei jedem Abruf deine IP-Adresse. Gespeichert werden nur Summen je Tag.\n\n" +
             "Ohne dein Ja wird nichts gesendet. Ändern kannst du das jederzeit in den Einstellungen unter „Allgemein“. Mehr dazu steht auf vortextools.de/datenschutz.",

@@ -52,11 +52,13 @@ public sealed partial class UpdateService
     /// <summary>Meldet dem Helfer erst dann Erfolg, wenn die Oberfläche einige Sekunden läuft und der Desktop wirklich steht.</summary>
     private void WatchHealth(string from, bool wantsDesktop)
     {
+        _fresh = true;
         var timer = new DispatcherTimer(DispatcherPriority.Background, _host.Dispatcher) { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) =>
         {
             if (++_healthTicks < 4 || wantsDesktop && !_host.HasDesktop) return;
             timer.Stop();
+            _fresh = false;
             Program.Signal(Ipc.HealthyEvent);
             Log.Info($"Update von {from} auf {Current} erfolgreich.");
             ShowToast(UpdateToast.Updated(_host, from));

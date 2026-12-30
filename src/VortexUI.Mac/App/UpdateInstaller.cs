@@ -41,10 +41,8 @@ public sealed partial class UpdateService
         return false;
     }
 
-    private bool _fresh;
-
     /// <summary>Das Lebenszeichen kommt erst, wenn die Oberfläche einige Sekunden läuft und der Desktop wirklich steht.</summary>
-    private void WatchHealth(string from, bool wantsDesktop)
+    internal void WatchHealth(string from, bool wantsDesktop)
     {
         _fresh = true;
         var ticks = 0;

@@ -694,6 +694,17 @@ try
         True(updates.SetSource(" https://github.com/zqmv3/VortexUI-remake "), "Die Adresse wird abgelehnt");
         Equal("https://github.com/zqmv3/VortexUI-remake/releases/latest/download/", updates.Source, "Quelle nach der Eingabe");
     });
+    TestUpdate("Der Hinweis auf eine neue Version wartet, solange eine Frage offen ist", () =>
+    {
+        host.Settings.Current.Updates.Notify = true;
+        updates.SetSource(Publish("eins", 1, ("9.9.9", "neu")));
+        var during = -1;
+        Answer(dialog => { Finish(updates.CheckAsync()); updates.TryNotify(); during = Window.All.OfType<UpdateToast>().Count(); dialog.Close(); });
+        VxDialog.Choose("Andere Frage", "Erst die eine, dann die andere.", ("Gut", "CardButton"));
+        updates.TryNotify();
+        Equal((0, 1), (during, Window.All.OfType<UpdateToast>().Count()), "Hinweise während und nach der Frage");
+        foreach (var toast in Window.All.OfType<UpdateToast>().ToList()) toast.Close();
+    });
 
     Console.WriteLine("Nutzerzahlen");
     const string mine = "Bei den Nutzerzahlen mitzählen";
@@ -756,6 +767,24 @@ try
         VxDialog.Choose("Andere Frage", "Erst die eine, dann die andere.", ("Gut", "CardButton"));
         Equal(1, open, "Offene Dialoge");
         Equal(null, host.Usage.State.Allowed, "Antwort");
+    });
+    TestUsage("Nach einem Update kommt erst die Meldung, dann die Frage", () =>
+    {
+        // Auf kleinen Bildschirmen läge die Meldung sonst über der Frage und verdeckte „Nein“.
+        Fresh(null);
+        var order = new List<string>();
+        Answer(dialog => { order.Add("Frage"); Key(dialog, PhysicalKey.Escape); });
+        updates.WatchHealth("0.9.3", false);
+        _ = host.Usage.CheckAsync();
+        Until(() => Window.All.OfType<UpdateToast>().Any(), "Die Meldung nach dem Update fehlt", 10);
+        order.Add("Meldung");
+        _ = host.Usage.CheckAsync();
+        Wait(400);
+        order.Add("geschlossen");
+        foreach (var toast in Window.All.OfType<UpdateToast>().ToList()) toast.Close();
+        _ = host.Usage.CheckAsync();
+        Wait(400);
+        Equal("Meldung,geschlossen,Frage", string.Join(',', order), "Reihenfolge");
     });
     TestUsage("Wird VortexUI während der Frage beendet, gilt das nicht als Nein", () =>
     {
