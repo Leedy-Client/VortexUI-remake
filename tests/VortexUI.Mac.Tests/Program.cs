@@ -629,7 +629,7 @@ try
     });
     TestUpdate("Zurückgezogene und überholte Versionen bleiben nicht zum Installieren liegen", () =>
     {
-        string Folders() => string.Join(',', Directory.GetDirectories(VortexPaths.Updates).Select(Path.GetFileName));
+        string Folders() => string.Join(',', Directory.GetDirectories(VortexPaths.Updates).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Directory.CreateDirectory(Path.Combine(VortexPaths.Updates, "vorher"));
         updates.SetSource(Publish("eins", 1, ("9.9.9", "fehlerhaft")));
         Finish(updates.CheckAsync());
