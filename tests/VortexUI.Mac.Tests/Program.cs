@@ -741,7 +741,8 @@ try
     });
     TestUsage("Nach einem Nein wird nichts gesendet", () =>
     {
-        foreach (var act in new Action<VxDialog>[] { dialog => Click(dialog, Named<Button>(dialog, "Nein")), dialog => Key(dialog, PhysicalKey.Enter) })
+        // Die Leertaste darf beim Tippen nichts auslösen, danach schließt Esc die Frage.
+        foreach (var act in new Action<VxDialog>[] { dialog => Click(dialog, Named<Button>(dialog, "Nein")), dialog => Key(dialog, PhysicalKey.Enter), dialog => { Key(dialog, PhysicalKey.Space); Key(dialog, PhysicalKey.Escape); } })
         {
             Fresh(null);
             Answer(act);
