@@ -2,6 +2,7 @@
   {
     "Version": "0.9.3",
     "Date": "2026-12-30",
+    "Kind": "Minor",
     "Title": "Discord-Link in den Einstellungen",
     "Changes": [
       { "Kind": "New", "Text": "Der Discord-Server Vortex-Tools ist jetzt verlinkt. Du findest ihn in den Einstellungen unter „Allgemein“ im Abschnitt „Über“." }
@@ -10,6 +11,7 @@
   {
     "Version": "0.9.2",
     "Date": "2026-12-29",
+    "Kind": "Fix",
     "Title": "Kleine Bildschirme und Symbole im Dock auf dem Mac",
     "Changes": [
       { "Kind": "Fixed", "Text": "Auf kleinen Bildschirmen wie 1280 × 800 liegen die mitgelieferten Widgets nicht mehr übereinander." },

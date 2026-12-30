@@ -69,7 +69,8 @@ static void Add(string folder, string secret, string open, string notes, string 
     feed.Releases.RemoveAll(r => r.Version == version);
     feed.Releases.Add(release);
     feed.Releases = [.. feed.Releases.OrderByDescending(r => r.Number)];
-    // Zum Herunterladen steht immer nur die neueste Version bereit, ältere bleiben als Änderungsübersicht in der Liste.
+    // Zum Herunterladen steht immer nur die neueste Version bereit, ältere bleiben als Änderungsübersicht in der Liste, mit dem heutigen Text aus versionen.json.
+    feed.Releases = [feed.Releases[0], .. feed.Releases.Skip(1).Select(old => history.Find(r => r.Version == old.Version) ?? old)];
     foreach (var old in feed.Releases.Skip(1)) old.Files = [];
     feed.Issued = DateTime.UtcNow;
 
