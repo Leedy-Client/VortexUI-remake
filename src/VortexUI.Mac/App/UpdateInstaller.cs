@@ -26,7 +26,7 @@ public sealed partial class UpdateService
     private static InstallKind DetectKind() => ObjC.Available && Bundle.EndsWith(".app", StringComparison.OrdinalIgnoreCase) && access(Bundle, 2 /* schreiben */) == 0 && access(Path.GetDirectoryName(Bundle)!, 2) == 0
         ? InstallKind.SingleFile : InstallKind.Folder;
     public string KindName => Kind == InstallKind.Folder ? "Programm für macOS, nicht im Ordner „Programme“" : "Programm für macOS";
-    private Task<ReleaseFile?> ChooseAsync(Release release) => Task.FromResult(release.File(PackageKind));
+    private static Task<IReadOnlyList<ReleaseFile>> ChooseAsync(Release release) => Task.FromResult<IReadOnlyList<ReleaseFile>>(release.File(PackageKind) is { } file ? [file] : []);
 
     /// <summary>Liefert true, wenn VortexUI sich für eine bereits genehmigte Installation sofort wieder beendet.</summary>
     public bool Begin(StartOptions options, bool wantsDesktop)
@@ -116,17 +116,27 @@ public sealed partial class UpdateService
 
     /// <summary>
     /// $1 Prozess, $2 VortexUI.app, $3 neue Fassung, $4 Platz für die jetzige, $5 Lebenszeichen, $6 Meldung für den Fehlschlag, $7 ihr Ziel, $8 und $9 Startangaben.
+    /// Bis die neue läuft, wird die jetzige nur an Ort und Stelle umbenannt. Das gelingt ganz oder gar nicht, anders als eine Kopie auf ein anderes Laufwerk.
     /// </summary>
     internal static readonly string SwapScript = """
         while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
-        rm -rf "$4" "$5"; mkdir -p "$(dirname "$4")"
-        if mv "$2" "$4" && mv "$3" "$2" && /usr/bin/open -n "$2" --args "$8" "$9"; then
-          wait=0
-          while [ $wait -lt 90 ]; do [ -e "$5" ] && exit 0; wait=$((wait+1)); sleep 1; done
+        rm -rf "$5" "$2.alt"
+        if mv "$2" "$2.alt"; then
+          if mv "$3" "$2" && /usr/bin/open -n "$2" --args "$8" "$9"; then
+            wait=0
+            while [ $wait -lt 90 ]; do
+              if [ -e "$5" ]; then
+                rm -rf "$4"; mkdir -p "$(dirname "$4")"
+                mv "$2.alt" "$4" || rm -rf "$2.alt" "$4"
+                exit 0
+              fi
+              wait=$((wait+1)); sleep 1
+            done
+          fi
+          pkill -f "$2/Contents/MacOS/VortexUI"; sleep 1
+          rm -rf "$2"; mv "$2.alt" "$2"
         fi
-        [ -d "$4" ] || exit 1
-        pkill -f "$2/Contents/MacOS/VortexUI"; sleep 1
-        rm -rf "$2"; mv "$4" "$2"; mv "$6" "$7"
+        mv "$6" "$7"
         exec /usr/bin/open -n "$2" --args "$8"
         """.ReplaceLineEndings("\n"); // Diese Datei hat Zeilenenden von Windows, daran scheitert die Shell.
 

@@ -6,6 +6,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Avalonia;
@@ -476,13 +477,14 @@ try
     });
 
     Console.WriteLine("Updates");
-    foreach (var works in new[] { true, false })
-        Test(works ? "Austausch gelingt" : "Neue Fassung startet nicht, die alte kommt zurück", () =>
+    foreach (var (name, works, stuck) in new[] { ("Austausch gelingt", true, "-"), ("Neue Fassung startet nicht, die alte kommt zurück", false, "-"),
+        ("Die alte Fassung lässt sich nicht umbenennen und startet wieder", false, "VortexUI.app"), ("Die alte Fassung lässt sich nicht aufheben, die neue bleibt", true, "VortexUI.app.alt") })
+        Test(name, () =>
         {
             // Unter Windows bringt Git eine passende Shell mit. Ohne sie bleibt nur der Lauf auf dem Mac.
             var shell = OperatingSystem.IsWindows() ? @"C:\Program Files\Git\bin\sh.exe" : "/bin/sh";
             if (!File.Exists(shell)) { Console.WriteLine("          übersprungen, keine Shell"); return; }
-            var root = Path.Combine(data, "tausch-" + works).Replace('\\', '/');
+            var root = Path.Combine(data, $"tausch-{works}-{stuck}").Replace('\\', '/');
             void Bundle(string path, string text) { Directory.CreateDirectory(path); File.WriteAllText(path + "/inhalt", text); }
             Bundle(root + "/VortexUI.app", "alt");
             Bundle(root + "/neu/VortexUI.app", "neu");
@@ -491,12 +493,16 @@ try
             File.WriteAllText(root + "/open", $"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{root}/aufrufe'\n{(works ? $"touch '{root}/laeuft'" : "exit 1")}\n");
             True(!UpdateService.SwapScript.Contains('\r'), "Zeilenenden von Windows im Skript");
             var script = UpdateService.SwapScript.Replace("/usr/bin/open", $"sh '{root}/open'").Replace("sleep 1", "sleep 0.1");
+            // Auf ein anderes Laufwerk kopiert „mv“. Bricht das ab, ist die Kopie unvollständig und das Original noch da.
+            script = $$"""mv() { [ "$1" != "{{root}}/{{stuck}}" ] && { command mv "$@"; return; }; mkdir -p "$2"; return 1; }""" + "\n" + script;
             using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(shell, ["-c", script, "sh", "999999", root + "/VortexUI.app", root + "/neu/VortexUI.app", root + "/vorher/VortexUI.app", root + "/laeuft", root + "/fehlschlag.json", root + "/ergebnis.json", "--activate", "--updated=0.1.0"]))!;
             True(process.WaitForExit(20_000), "Das Skript wird nicht fertig");
             Equal(works ? "neu" : "alt", File.ReadAllText(root + "/VortexUI.app/inhalt"), "Fassung an ihrem Platz");
-            Equal(works, File.Exists(root + "/vorher/VortexUI.app/inhalt"), "Alte Fassung aufgehoben");
+            Equal(works && stuck == "-", Directory.Exists(root + "/vorher/VortexUI.app"), "Alte Fassung aufgehoben");
+            True(stuck == "VortexUI.app" || !Directory.Exists(root + "/VortexUI.app.alt"), "Reste neben der App");
             Equal(!works, File.Exists(root + "/ergebnis.json"), "Meldung über den Fehlschlag");
-            Until(() => File.ReadAllLines(root + "/aufrufe").Length == (works ? 1 : 2), "Falsche Zahl von Starts: " + string.Join(" / ", File.ReadAllLines(root + "/aufrufe")));
+            string Starts() => File.Exists(root + "/aufrufe") ? string.Join(" / ", File.ReadAllLines(root + "/aufrufe").Select(a => a.Contains("--updated=") ? "neu" : "alt")) : "keine";
+            Equal(works ? "neu" : stuck == "-" ? "neu / alt" : "alt", Starts(), "Starts");
         });
 
     Test("Hinweise nach einem Update", () =>
@@ -509,6 +515,184 @@ try
             Click(toast, Named<Button>(toast, "Alles klar"));
             True(!toast.IsVisible, "Der Hinweis bleibt offen");
         }
+    });
+
+    Console.WriteLine("Update-Suche");
+    // Eine Release-Quelle auf dem eigenen Rechner. Dateien aus „gates“ kommen nur zur Hälfte, bis die Prüfung den Rest freigibt.
+    var updates = host.Updates;
+    var (shelf, gates, requests) = (new ConcurrentDictionary<string, byte[]>(), new ConcurrentDictionary<string, TaskCompletionSource>(), new ConcurrentQueue<string>());
+    using var ownKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    var shop = new TcpListener(IPAddress.Loopback, 0);
+    shop.Start();
+    var address = $"http://127.0.0.1:{((IPEndPoint)shop.LocalEndpoint).Port}/";
+    _ = Task.Run(async () => { while (true) _ = Serve(await shop.AcceptTcpClientAsync()); });
+    async Task Serve(TcpClient client)
+    {
+        using (client)
+            try
+            {
+                var (stream, text, buffer) = (client.GetStream(), "", new byte[4096]);
+                for (int read; !text.EndsWith("\r\n\r\n") && (read = await stream.ReadAsync(buffer)) > 0;) text += Encoding.ASCII.GetString(buffer, 0, read);
+                var file = text.Split(' ')[1].TrimStart('/');
+                requests.Enqueue(file);
+                var found = shelf.TryGetValue(file, out var body);
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {(found ? "200 OK" : "404 Not Found")}\r\nContent-Length: {body?.Length ?? 0}\r\nConnection: close\r\n\r\n"));
+                if (!found) return;
+                await stream.WriteAsync(body.AsMemory(0, body!.Length / 2));
+                if (gates.TryGetValue(file, out var gate)) await gate.Task;
+                await stream.WriteAsync(body.AsMemory(body.Length / 2));
+            }
+            catch (IOException) { } // VortexUI hat abgebrochen.
+    }
+    // Legt eine signierte Liste mit ihren Paketen aus und liefert ihre Adresse.
+    string Publish(string place, int minute, params (string Version, string Content)[] releases)
+    {
+        var feed = new ReleaseFeed { Issued = new DateTime(2027, 1, 1, 0, minute, 0, DateTimeKind.Utc) };
+        foreach (var (version, content) in releases)
+        {
+            var package = shelf[$"{place}/{version}.zip"] = Encoding.UTF8.GetBytes(content);
+            feed.Releases.Add(new Release { Version = version, Files = [.. new[] { "mac-x64", "mac-arm64" }.Select(kind => new ReleaseFile { Kind = kind, Url = version + ".zip", Size = package.Length, Sha256 = UpdateFiles.Hash(package) })] });
+        }
+        var list = shelf[$"{place}/{ReleaseFeed.FileName}"] = ReleaseFeed.Serialize(feed);
+        shelf[$"{place}/{ReleaseFeed.SignatureName}"] = Encoding.ASCII.GetBytes(ReleaseFeed.Sign(list, ownKey));
+        return address + place + "/";
+    }
+    void Finish(Task task) => Until(() => task.IsCompleted, "Die Suche endet nicht", 10);
+    string Package(string version) => Path.Combine(VortexPaths.Updates, version, "VortexUI-Mac.zip");
+    void TestUpdate(string name, Action body) => Test(name, () =>
+    {
+        var (key, kind, config) = (UpdateService.PublicKey, updates.Kind, host.Settings.Current.Updates);
+        (UpdateService.PublicKey, updates.Kind) = (ownKey.ExportSubjectPublicKeyInfoPem(), InstallKind.SingleFile);
+        (config.AutoCheck, config.Notify, config.AutoDownload) = (false, false, true); // Die Suche beginnt nur, wenn die Prüfung es sagt.
+        shelf.Clear(); gates.Clear(); requests.Clear();
+        try { body(); }
+        finally
+        {
+            foreach (var gate in gates.Values) gate.TrySetResult();
+            Wait(300);
+            updates.SetSource("");
+            (UpdateService.PublicKey, updates.Kind) = (key, kind);
+            (config.AutoCheck, config.Notify, config.AutoDownload) = (true, true, true);
+            if (Directory.Exists(VortexPaths.Updates)) Directory.Delete(VortexPaths.Updates, true);
+        }
+    });
+
+    TestUpdate("Eine neue Version wird gefunden, geladen und geprüft", () =>
+    {
+        updates.SetSource(Publish("eins", 1, ("9.9.9", "neu"), ("9.9.8", "davor")));
+        Finish(updates.CheckAsync());
+        Equal(("9.9.9", 2, UpdatePhase.Ready, ""), (updates.Available?.Version, updates.Newer.Count, updates.Phase, updates.Error), "Stand");
+        Equal("neu", File.ReadAllText(Package("9.9.9")), "Geladen");
+        Publish("eins", 0, ("9.9.9", "neu"));
+        Finish(updates.CheckAsync());
+        True(updates.Error.Contains("älter als eine schon gesehene"), $"Eine ältere Liste wird angenommen: „{updates.Error}“");
+    });
+    TestUpdate("Wechselt die Quelle während der Suche, zählt nur die neue", () =>
+    {
+        var gate = gates[$"eins/{ReleaseFeed.FileName}"] = new();
+        updates.SetSource(Publish("eins", 1, ("9.9.9", "eins")));
+        var old = updates.CheckAsync();
+        Until(() => !requests.IsEmpty, "Die Suche beginnt nicht");
+        updates.SetSource(Publish("zwei", 2, ("8.8.8", "zwei")));
+        Finish(updates.CheckAsync());
+        gate.SetResult();
+        Finish(old);
+        Equal(("8.8.8", UpdatePhase.Ready, ""), (updates.Available?.Version, updates.Phase, updates.Error), "Stand");
+        Equal("zwei", File.ReadAllText(Package("8.8.8")), "Geladen");
+        Equal(new DateTime(2027, 1, 1, 0, 2, 0, DateTimeKind.Utc), updates.State.LastIssuedUtc, "Gemerkte Liste");
+    });
+    TestUpdate("Wechselt die Quelle während des Downloads, bricht er ab", () =>
+    {
+        host.ShowSettings("updates");
+        Wait(300);
+        var gate = gates["eins/9.9.9.zip"] = new();
+        updates.SetSource(Publish("eins", 1, ("9.9.9", new string('1', 600_000))));
+        var old = updates.CheckAsync();
+        Until(() => updates is { Phase: UpdatePhase.Downloading, Progress: > 0 }, "Der Download beginnt nicht");
+        updates.SetSource(Publish("zwei", 2));
+        Equal(UpdatePhase.Idle, updates.Phase, "Stand nach dem Wechsel");
+        Finish(updates.CheckAsync());
+        gate.SetResult();
+        Finish(old);
+        Equal((null, UpdatePhase.Idle, ""), (updates.Available?.Version, updates.Phase, updates.Error), "Stand");
+        True(Texts(Find<SettingsWindow>()).Contains("VortexUI ist auf dem neuesten Stand."), "Die Seite zeigt etwas anderes");
+        Equal("", string.Join(',', Directory.GetFiles(VortexPaths.Updates, "*", SearchOption.AllDirectories)), "Reste");
+        Find<SettingsWindow>().Close();
+    });
+    TestUpdate("Dieselbe Versionsnummer mit anderem Inhalt wird neu geladen", () =>
+    {
+        updates.SetSource(Publish("eins", 1, ("9.9.9", "erste Fassung")));
+        Finish(updates.CheckAsync());
+        Publish("eins", 2, ("9.9.9", "zweite Fassung"));
+        Finish(updates.CheckAsync());
+        Equal((UpdatePhase.Ready, "zweite Fassung"), (updates.Phase, File.ReadAllText(Package("9.9.9"))), "Bereitliegendes Paket");
+    });
+    TestUpdate("Zurückgezogene und überholte Versionen bleiben nicht zum Installieren liegen", () =>
+    {
+        string Folders() => string.Join(',', Directory.GetDirectories(VortexPaths.Updates).Select(Path.GetFileName));
+        Directory.CreateDirectory(Path.Combine(VortexPaths.Updates, "vorher"));
+        updates.SetSource(Publish("eins", 1, ("9.9.9", "fehlerhaft")));
+        Finish(updates.CheckAsync());
+        Equal("9.9.9,vorher", Folders(), "Nach dem Download");
+        Publish("eins", 2);
+        Finish(updates.CheckAsync());
+        Equal((UpdatePhase.Idle, "vorher"), (updates.Phase, Folders()), "Nach dem Zurückziehen");
+        Publish("eins", 3, ("9.9.9", "fehlerhaft"));
+        Finish(updates.CheckAsync());
+        host.Settings.Current.Updates.AutoDownload = false;
+        Publish("eins", 4, ("9.9.10", "besser"), ("9.9.9", "fehlerhaft"));
+        Finish(updates.CheckAsync());
+        Equal((UpdatePhase.Idle, "vorher"), (updates.Phase, Folders()), "Nach der nächsten Version");
+    });
+    TestUpdate("Passen Liste und Signatur kurz nicht zusammen, zählt der zweite Versuch", () =>
+    {
+        // Während einer Veröffentlichung kann die Liste schon neu sein und die Signatur noch die alte.
+        const string file = "eins/" + ReleaseFeed.SignatureName;
+        updates.SetSource(Publish("eins", 1));
+        var early = shelf[file];
+        Publish("eins", 2, ("9.9.9", "neu"));
+        var right = shelf[file];
+        shelf[file] = early;
+        var check = updates.CheckAsync();
+        Until(() => requests.Count == 2, "Die Suche beginnt nicht");
+        Wait(200);
+        shelf[file] = right;
+        Finish(check);
+        Equal(("9.9.9", ""), (updates.Available?.Version, updates.Error), "Stand");
+        // Bleibt es dabei, wird nichts angenommen.
+        updates.SetSource(address + "eins/");
+        shelf[file] = early;
+        Finish(updates.CheckAsync());
+        Equal(null, updates.Available?.Version, "Angeboten trotz falscher Signatur");
+        True(updates.Error.Contains("nicht mit dem VortexUI-Schlüssel signiert"), $"Meldung: „{updates.Error}“");
+    });
+    TestUpdate("Fehlt das Paket, sagt die Meldung genau das", () =>
+    {
+        updates.SetSource(Publish("eins", 1, ("9.9.9", "neu")));
+        shelf.Remove("eins/9.9.9.zip", out _);
+        Finish(updates.CheckAsync());
+        Equal((UpdatePhase.Idle, "Unter der Adresse gibt es die Datei nicht (404)."), (updates.Phase, updates.Error), "Stand");
+    });
+    TestUpdate("Ein Fehler steht nach einer gelungenen Suche wieder im Protokoll", () =>
+    {
+        int Warnings() => File.ReadAllLines(Log.CurrentFile).Count(l => l.Contains("Update-Prüfung: Unter der Adresse gibt es keine Release-Liste (404)."));
+        var before = Warnings();
+        updates.SetSource(address + "eins/");
+        Finish(updates.CheckAsync());
+        Finish(updates.CheckAsync());
+        Equal(1, Warnings() - before, "Zweimal derselbe Fehler");
+        Publish("eins", 1);
+        Finish(updates.CheckAsync());
+        shelf.Clear();
+        Finish(updates.CheckAsync());
+        Equal(2, Warnings() - before, "Nach einer gelungenen Suche");
+    });
+    TestUpdate("Die Quelle des Originals gilt nicht, die Seite eines GitHub-Projekts reicht", () =>
+    {
+        updates.State.Source = "https://github.com/nomsko111-crypto/VortexUI-Updates/releases/latest/download/";
+        Equal("", updates.Source, "Quelle"); // Eingebaut ist in dieser Prüfung keine.
+        True(updates.SetSource(" https://github.com/zqmv3/VortexUI-remake "), "Die Adresse wird abgelehnt");
+        Equal("https://github.com/zqmv3/VortexUI-remake/releases/latest/download/", updates.Source, "Quelle nach der Eingabe");
     });
 
     Console.WriteLine("Nutzerzahlen");

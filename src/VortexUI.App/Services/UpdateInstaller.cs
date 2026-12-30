@@ -20,10 +20,10 @@ public sealed partial class UpdateService
     private static InstallKind DetectKind() => !AppFiles.IsSingleFile ? InstallKind.Folder : Installed().Contains(Environment.ProcessPath!, StringComparer.OrdinalIgnoreCase) ? InstallKind.Installer : InstallKind.SingleFile;
     public string KindName => Kind switch { InstallKind.Installer => "Mit dem Installer eingerichtet", InstallKind.Folder => "Ordner mit Begleitdateien", _ => "Einzelne EXE" };
 
-    private async Task<ReleaseFile?> ChooseAsync(Release release)
+    private async Task<IReadOnlyList<ReleaseFile>> ChooseAsync(Release release)
     {
         if (_ownHash.Length == 0) _ownHash = await Task.Run(() => UpdateFiles.Hash(Environment.ProcessPath!));
-        return release.Best(_ownHash);
+        return release.Packages(_ownHash);
     }
 
     private static TimeSpan IdleTime()
@@ -35,7 +35,11 @@ public sealed partial class UpdateService
     /// <summary>Liefert true, wenn VortexUI sich für eine bereits genehmigte Installation sofort wieder beendet.</summary>
     public bool Begin(StartOptions options, bool wantsDesktop)
     {
-        if (Kind == InstallKind.SingleFile && options is { UpdatedFrom: null, Safe: false, Recovered: false, Autostart: false } && RenewOlder(options.Activate || wantsDesktop, options.Preview > 0)) return true;
+        if (options is { UpdatedFrom: null, Safe: false, Recovered: false, Autostart: false })
+        {
+            if (Kind == InstallKind.SingleFile && RenewOlder(options.Activate || wantsDesktop, options.Preview > 0)) return true;
+            if (Kind == InstallKind.Installer && options.Preview == 0) RenewAutostart();
+        }
         var outcome = UpdateOutcome.Take();
         if (options.UpdatedFrom is not null) WatchHealth(options.UpdatedFrom, wantsDesktop);
         else if (outcome is null && !options.Recovered) FindReady();
@@ -226,17 +230,38 @@ public sealed partial class UpdateService
         return false;
     }
 
+    /// <summary>
+    /// Der Installer legt VortexUI an seinen eigenen Ort. Startete bisher eine einzelne EXE beim Anmelden, wäre am nächsten Tag wieder die alte Version da.
+    /// </summary>
+    private void RenewAutostart()
+    {
+        if (Autostart.Target is not { } path || Older(path) is not { } version) return;
+        var choice = VxDialog.Choose("Beim Anmelden die neue Version starten?",
+            $"Beim Anmelden startet auf diesem PC noch VortexUI {version}:\n{path}\n\nKünftig kann das die neu installierte Version {Current} übernehmen. Die ältere Datei bleibt liegen und wird danach nicht mehr gebraucht.",
+            ("So lassen", "CardButton"), ("Neue Version starten", "AccentButton"));
+        if (choice == 0) { State.KeepOlder.Add(path); State.Save(); }
+        if (choice != 1) return;
+        try { Autostart.Set(true); }
+        catch (Exception ex) { Log.Error("Autostart", ex); VxDialog.Info("Nicht möglich", "Windows hat den Eintrag für den Start beim Anmelden abgelehnt: " + ex.Message); }
+    }
+
+    /// <summary>Version eines älteren VortexUI an anderer Stelle. Null, wenn dort keines liegt oder es so bleiben soll.</summary>
+    private Version? Older(string path)
+    {
+        if (path.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) || !File.Exists(path) || State.KeepOlder.Contains(path, StringComparer.OrdinalIgnoreCase)) return null;
+        var info = FileVersionInfo.GetVersionInfo(path);
+        return UpdatePolicy.OlderCopy(path, info.ProductName, info.FileVersion, Current);
+    }
+
     private (string Path, Version Version)? OlderCopy(bool preview)
     {
         string?[] places = [Program.Replaced, .. Installed(), Autostart.Target, AppCatalog.ShortcutTarget(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "VortexUI.lnk"))];
         foreach (var path in places.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (path.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) || !Path.GetFileName(path).Equals("VortexUI.exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(path) || State.KeepOlder.Contains(path, StringComparer.OrdinalIgnoreCase)) continue;
-            var info = FileVersionInfo.GetVersionInfo(path);
-            if (info.ProductName != "VortexUI" || !Version.TryParse(info.FileVersion, out var version) || Trim(version) >= Current) continue;
-            Log.Info($"Älteres VortexUI {Trim(version)} gefunden: {path}");
+            if (Older(path) is not { } version) continue;
+            Log.Info($"Älteres VortexUI {version} gefunden: {path}");
             // Eine Vorschau darf nur anbieten, was sie selbst abgelöst hat, nicht das eingerichtete VortexUI.
-            if (!preview || path == Program.Replaced) return (path, Trim(version));
+            if (!preview || path == Program.Replaced) return (path, version);
         }
         return null;
     }

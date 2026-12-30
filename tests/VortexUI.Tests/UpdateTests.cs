@@ -112,6 +112,59 @@ internal static class UpdateTests
             s.Notify = false;
             True(!UpdatePolicy.ShouldNotify(s, state, "2.0.0", now), "stumm");
         });
+        test("Original und Remake sperren sich nicht gegenseitig die Release-Liste", () =>
+        {
+            // Beide benutzen dieselbe Datei, haben aber eigene Listen mit eigenen Daten.
+            File.WriteAllText(VortexPaths.UpdateState, """{ "Source": "", "LastIssuedUtc": "2027-01-05T08:00:00Z", "Skipped": ["0.7.1"] }""");
+            var state = UpdateState.Load();
+            Is(default, state.LastIssuedUtc, "Datum des Originals"); Is("0.7.1", string.Join(',', state.Skipped));
+            state.LastIssuedUtc = new DateTime(2027, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+            state.Save();
+            using (var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(VortexPaths.UpdateState))) True(!json.RootElement.TryGetProperty("LastIssuedUtc", out _), "Das Original hielte dieses Datum für seines");
+            Is(state.LastIssuedUtc, UpdateState.Load().LastIssuedUtc, "Eigenes Datum");
+            foreach (var file in new[] { VortexPaths.UpdateState, VortexPaths.UpdateState + ".bak" }) File.Delete(file);
+        });
+        test("Die eingetragene Quelle des Originals zählt nicht als eigene Wahl", () =>
+        {
+            foreach (var original in new[] { "https://github.com/nomsko111-crypto/VortexUI-Updates/releases/latest/download/", "https://GitHub.com/Nomsko111-Crypto/VortexUI-Updates/releases/latest/download/vortexui-releases.json" })
+                Is("", new UpdateState { Source = original }.OwnSource, original);
+            foreach (var own in new[] { "", @"C:\Releases", "https://example.org/github.com/nomsko111-crypto/", "https://github.com/zqmv3/VortexUI-remake/releases/latest/download/" })
+                Is(own, new UpdateState { Source = own }.OwnSource, own);
+        });
+        test("Die Seite eines GitHub-Projekts reicht als Quelle", () =>
+        {
+            const string files = "https://github.com/zqmv3/VortexUI-remake/releases/latest/download/";
+            foreach (var page in new[] { files, "https://github.com/zqmv3/VortexUI-remake", "https://github.com/zqmv3/VortexUI-remake/", "https://github.com/zqmv3/VortexUI-remake.git", "https://github.com/zqmv3/VortexUI-remake/releases", "https://github.com/zqmv3/VortexUI-remake/releases/latest/" })
+                Is(files, UpdatePolicy.Complete(page), page);
+            foreach (var other in new[] { "", @"C:\Releases", "https://example.org/a/b", "https://github.com/zqmv3", "https://github.com/zqmv3/VortexUI-remake/releases/download/v0.9.3/", files + "vortexui-releases.json" })
+                Is(other, UpdatePolicy.Complete(other), other);
+        });
+        test("Ältere Kopien werden unter jedem üblichen Dateinamen erkannt", () =>
+        {
+            var current = new Version(0, 9, 4);
+            foreach (var path in new[] { @"C:\Users\x\VortexUI.exe", @"C:\Users\x\Downloads\VortexUI-0.7.0.exe", @"C:\Users\x\Downloads\VortexUI-0.7.0 (1).exe" })
+                Is(new Version(0, 7, 0), UpdatePolicy.OlderCopy(path, "VortexUI", "0.7.0.0", current), path);
+            foreach (var (path, product, version) in new[] { (@"C:\VortexGuard.exe", "VortexUI", "0.7.0.0"), (@"C:\VortexUI.exe", "Anderes", "0.7.0.0"), (@"C:\VortexUI.exe", "VortexUI", "0.9.4.0"), (@"C:\VortexUI.exe", "VortexUI", "1.0.0.0"), (@"C:\VortexUI.exe", "VortexUI", "") })
+                True(UpdatePolicy.OlderCopy(path, product, version, current) is null, $"angenommen: {path} {product} {version}");
+        });
+        test("Ein Update-Helfer gilt nur unter seinem Namen als laufend", () =>
+        {
+            // Nach einem Stromausfall bleibt der Auftrag liegen, und seine Prozessnummer gehört irgendwann einem anderen Programm.
+            Directory.CreateDirectory(VortexPaths.Updates);
+            JsonStore.Save(VortexPaths.UpdateJob, new UpdateJob { Kind = "exe", HelperPid = Environment.ProcessId });
+            True(!UpdateJob.IsRunning(), "Ein fremder Prozess gilt als Helfer");
+            var helper = Path.Combine(folder, "VortexGuard.exe");
+            File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), helper, overwrite: true);
+            using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(helper, "-n 30 127.0.0.1") { UseShellExecute = false, RedirectStandardOutput = true })!)
+                try
+                {
+                    JsonStore.Save(VortexPaths.UpdateJob, new UpdateJob { Kind = "exe", HelperPid = process.Id });
+                    True(UpdateJob.IsRunning(), "Der laufende Helfer wird nicht erkannt");
+                }
+                finally { process.Kill(); process.WaitForExit(); }
+            True(!UpdateJob.IsRunning(), "Der beendete Helfer gilt als laufend");
+            foreach (var file in new[] { VortexPaths.UpdateJob, VortexPaths.UpdateJob + ".bak" }) File.Delete(file);
+        });
         test("Alte Update-Einstellungen: Unverändertes wird neu, Gewähltes bleibt", () =>
         {
             VortexSettings Old(string updates)
@@ -198,14 +251,13 @@ internal static class UpdateTests
             File.WriteAllBytes(a, old); File.WriteAllBytes(p, good);
             Refused(() => FilePatch.Apply(a, p, b, fresh.Length, hash));
         });
-        test("Das kleinste passende Paket wird gewählt", () =>
+        test("Das kleinste passende Paket kommt zuerst, danach die größeren", () =>
         {
-            var full = new ReleaseFile { Kind = "exe", Url = "a.exe", Size = 1000, Sha256 = new string('A', 64) };
-            ReleaseFile Part(string from, long size) => new() { Kind = ReleaseFile.PatchKind, Url = "p" + size, Size = size, Sha256 = new string('B', 64), FromSha256 = from };
-            var r = new Release { Version = "1.0.0", Files = [new() { Kind = "msi", Url = "a.msi", Size = 500, Sha256 = new string('C', 64) }, full, Part("", 400), Part(new string('D', 64), 20), Part(new string('E', 64), 10)] };
-            Is(20L, r.Best(new string('d', 64))!.Size); Is(400L, r.Best(new string('1', 64))!.Size);
-            r.Files.RemoveAll(f => f.Kind == ReleaseFile.PatchKind); Is(1000L, r.Best("")!.Size);
-            r.Files.Clear(); True(r.Best("") is null, "nichts da");
+            ReleaseFile File(string kind, long size, string from = "") => new() { Kind = kind, Url = "p" + size, Size = size, Sha256 = new string('B', 64), FromSha256 = from };
+            var r = new Release { Version = "1.0.0", Files = [File("msi", 500), File("exe", 1000), File(ReleaseFile.PatchKind, 400), File(ReleaseFile.PatchKind, 2000), File(ReleaseFile.PatchKind, 20, new string('D', 64)), File(ReleaseFile.PatchKind, 10, new string('E', 64))] };
+            Is("20 400 1000", string.Join(' ', r.Packages(new string('d', 64)).Select(f => f.Size))); Is("400 1000", string.Join(' ', r.Packages("").Select(f => f.Size)));
+            r.Files.RemoveAll(f => f.Kind == ReleaseFile.PatchKind); Is("1000", string.Join(' ', r.Packages("").Select(f => f.Size)));
+            r.Files.RemoveAll(f => f.Kind == "exe"); Is(0, r.Packages("").Count, "Ohne Prüfsumme der EXE");
         });
         test("Dateitausch prüft die Kopie und lässt keine Reste", () =>
         {
@@ -217,6 +269,10 @@ internal static class UpdateTests
             UpdateFiles.ReplaceFile(a, b, UpdateFiles.Hash(a));
             Is("neu", File.ReadAllText(b)); Is(2, Directory.GetFiles(dir).Length, "Dateien");
             True(UpdateFiles.Matches(a, 3, UpdateFiles.Hash(b)) && !UpdateFiles.Matches(a, 4, UpdateFiles.Hash(b)), "Abgleich");
+            using (new FileStream(b, FileMode.Open, FileAccess.Read, FileShare.Read)) // Hält das Ziel fest wie ein Virenscanner, der nicht loslässt.
+                try { UpdateFiles.ReplaceFile(a, b, UpdateFiles.Hash(a), attempts: 1); throw new Exception("festgehaltenes Ziel ersetzt"); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            Is("neu.bin,ziel.bin", string.Join(',', Directory.GetFiles(dir).Select(Path.GetFileName).Order()), "Nach dem Fehlschlag");
         });
         test("Wiederherstellungspunkt bringt genau den alten Stand zurück", () =>
         {

@@ -90,7 +90,7 @@ public sealed partial class SettingsPages
             var dialog = new OpenFolderDialog { Title = "Ordner mit der Release-Liste auswählen" };
             if (dialog.ShowDialog(window) == true) source = dialog.FolderName;
         }
-        else if (choice == 2) source = VxDialog.Prompt("Adresse der Release-Quelle", $"Dort müssen {ReleaseFeed.FileName} und {ReleaseFeed.SignatureName} liegen.", UpdatePolicy.IsFolder(updates.State.Source) ? "https://" : updates.State.Source is { Length: > 0 } own ? own : "https://");
+        else if (choice == 2) source = VxDialog.Prompt("Adresse der Release-Quelle", $"Dort müssen {ReleaseFeed.FileName} und {ReleaseFeed.SignatureName} liegen.", updates.State.OwnSource is { Length: > 0 } own && !UpdatePolicy.IsFolder(own) ? own : "https://");
         if (source is null) return;
         if (!updates.SetSource(source)) { VxDialog.Info("Adresse nicht möglich", "Erlaubt sind Adressen mit https:// und Ordner. Unverschlüsselte Verbindungen und Adressen mit Zugangsdaten werden abgelehnt."); return; }
         window.Reload();

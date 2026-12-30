@@ -20,13 +20,15 @@ public sealed partial class UpdateService : IDisposable
     private const int MaxFeedBytes = 2_000_000;
 
     public static readonly Version Current = Trim(typeof(UpdateService).Assembly.GetName().Version!);
-    private static readonly string PublicKey = ReadResource("update-schluessel.pem");
+    internal static string PublicKey = ReadResource("update-schluessel.pem"); // Einen anderen setzen nur die Tests ein.
     private static readonly HttpClient Http = CreateClient();
 
     private readonly VortexHost _host;
     private readonly DispatcherTimer _timer;
     private CancellationTokenSource? _download;
     private (byte[] Data, string Signature)? _raw;
+    private IReadOnlyList<ReleaseFile> _packages = [];
+    private int _sourceNumber; // Zählt Wechsel der Quelle. Was vorher begonnen hat, trägt danach nichts mehr ein.
     private UpdateToast? _toast;
     private bool _notified;
 
@@ -37,7 +39,7 @@ public sealed partial class UpdateService : IDisposable
     public IReadOnlyList<Release> Newer { get; private set; } = [];
     public Release? Available => Newer.FirstOrDefault();
     public string Error { get; private set; } = "";
-    public InstallKind Kind { get; }
+    public InstallKind Kind { get; internal set; }
 
     /// <summary>Zustand hat sich geändert, immer im UI-Thread.</summary>
     public event Action? Changed;
@@ -53,7 +55,7 @@ public sealed partial class UpdateService : IDisposable
     private UpdateSettings Config => _host.Settings.Current.Updates;
     private static Version Trim(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
     /// <summary>Was für das angebotene Update wirklich geladen wird. Null, solange nichts gefunden wurde.</summary>
-    public ReleaseFile? Download { get; private set; }
+    public ReleaseFile? Download => _packages.FirstOrDefault();
     public static string KeyFingerprint { get; } = ReleaseFeed.Fingerprint(PublicKey);
 
     private static string ReadResource(string name)
@@ -74,14 +76,14 @@ public sealed partial class UpdateService : IDisposable
 
     private static readonly string BuiltIn = typeof(UpdateService).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "UpdateSource")?.Value ?? "";
 
-    public bool UsesOfficialSource => State.Source.Length == 0 && BuiltIn.Length > 0;
+    public bool UsesOfficialSource => State.OwnSource.Length == 0 && BuiltIn.Length > 0;
 
     /// <summary>Selbst gewählte Quelle, sonst die eingebaute, sonst ein Ordner "Releases" neben der EXE.</summary>
     public string Source
     {
         get
         {
-            if (State.Source.Length > 0) return State.Source;
+            if (State.OwnSource.Length > 0) return State.OwnSource;
             if (BuiltIn.Length > 0) return BuiltIn;
             var beside = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!, "Releases");
             return File.Exists(Path.Combine(beside, ReleaseFeed.FileName)) ? beside : "";
@@ -90,14 +92,16 @@ public sealed partial class UpdateService : IDisposable
 
     public bool SetSource(string source)
     {
-        source = source.Trim();
+        source = UpdatePolicy.Complete(source.Trim());
         if (source.Length > 0 && !UpdatePolicy.IsValidSource(source)) return false;
         State.Source = source;
         State.LastIssuedUtc = default;
         State.LastCheckUtc = default;
         State.Save();
-        (Newer, _raw, _notified, Error) = ([], null, false, "");
-        if (Phase == UpdatePhase.Ready) Phase = UpdatePhase.Idle;
+        _sourceNumber++;
+        _download?.Cancel();
+        (Newer, _raw, _packages, _notified, Error) = ([], null, [], false, "");
+        if (Phase != UpdatePhase.Installing) Phase = UpdatePhase.Idle;
         Raise();
         return true;
     }
@@ -129,6 +133,13 @@ public sealed partial class UpdateService : IDisposable
     private static void DeleteFolder(string folder)
     {
         try { Directory.Delete(folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Räumt geladene Pakete weg, bis auf das genannte und die vorherige Version. Was zurückgezogen oder überholt ist, würde sonst beim nächsten Start installiert.</summary>
+    private static void DeletePackages(string? keep)
+    {
+        if (!Directory.Exists(VortexPaths.Updates)) return;
+        foreach (var folder in Directory.GetDirectories(VortexPaths.Updates)) if (Path.GetFileName(folder) is var name && name != keep && name != "vorher") DeleteFolder(folder);
     }
 
     private bool _first = true;
@@ -183,26 +194,30 @@ public sealed partial class UpdateService : IDisposable
     {
         if (Phase is UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing) return;
         if (Source is not { Length: > 0 } source) { Error = "Es ist keine Release-Quelle eingestellt."; Raise(); return; }
-        var before = Phase;
+        var (before, number) = (Phase, _sourceNumber);
         (Phase, Error) = (UpdatePhase.Checking, "");
         Raise();
         try
         {
             var (feed, data, signature) = await Task.Run(() => FetchAsync(source));
+            var newer = feed.NewerThan(Current);
+            var packages = newer.Count > 0 ? await ChooseAsync(newer[0]) : [];
+            if (number != _sourceNumber) return;
             if (feed.Issued < State.LastIssuedUtc) throw new UpdateException("Die Release-Liste ist älter als eine schon gesehene. Aus Sicherheitsgründen wird sie nicht verwendet.");
             (State.LastCheckUtc, State.LastIssuedUtc) = (DateTime.UtcNow, feed.Issued);
             State.Save();
-            var old = Available?.Version;
-            var known = _checked;
+            var (old, known) = (Available, _checked);
             _checked = true;
-            (Newer, _raw) = (feed.NewerThan(Current), (data, signature));
-            Download = Available is { } offer ? await ChooseAsync(offer) : null;
-            if (Available?.Version != old) _notified = false;
-            Phase = before == UpdatePhase.Ready && Available?.Version == old ? UpdatePhase.Ready : UpdatePhase.Idle;
-            if (!known || Available?.Version != old) Log.Info(Available is { } r ? $"Update {r.Version} verfügbar." : "VortexUI ist aktuell.");
+            (Newer, _raw, _packages, _failure) = (newer, (data, signature), packages, "");
+            if (Available?.Version != old?.Version) _notified = false;
+            // Die Prüfsumme zählt mit: Unter derselben Nummer kann inzwischen eine neu gebaute Fassung liegen.
+            Phase = before == UpdatePhase.Ready && Available?.Version == old?.Version && Available?.File(PackageKind)?.Sha256 == old?.File(PackageKind)?.Sha256 ? UpdatePhase.Ready : UpdatePhase.Idle;
+            DeletePackages(Phase == UpdatePhase.Ready ? Available?.Version : null);
+            if (!known || Available?.Version != old?.Version) Log.Info(Available is { } r ? $"Update {r.Version} verfügbar." : "VortexUI ist aktuell.");
         }
         catch (Exception ex) when (Explain(ex) is { } message)
         {
+            if (number != _sourceNumber) return;
             (Phase, Error, _retryUtc) = (before, message, DateTime.UtcNow.AddMinutes(Config.Live ? 5 : 20));
             if (_failure != message) Log.Warn("Update-Prüfung: " + message);
             _failure = message;
@@ -221,9 +236,13 @@ public sealed partial class UpdateService : IDisposable
 
     private static async Task<(ReleaseFeed Feed, byte[] Data, string Signature)> FetchAsync(string source)
     {
-        var data = await ReadAsync(UpdatePolicy.Resolve(source, ReleaseFeed.FileName), MaxFeedBytes);
-        var signature = Encoding.ASCII.GetString(await ReadAsync(UpdatePolicy.Resolve(source, ReleaseFeed.SignatureName), 4096));
-        return (ReleaseFeed.Verify(data, signature, PublicKey), data, signature);
+        for (var again = false; ; again = true)
+        {
+            var data = await ReadAsync(UpdatePolicy.Resolve(source, ReleaseFeed.FileName), MaxFeedBytes);
+            var signature = Encoding.ASCII.GetString(await ReadAsync(UpdatePolicy.Resolve(source, ReleaseFeed.SignatureName), 4096));
+            try { return (ReleaseFeed.Verify(data, signature, PublicKey), data, signature); }
+            catch (UpdateException) when (!again) { await Task.Delay(2000); } // Während einer Veröffentlichung kann die Liste schon neu sein und die Signatur noch die alte.
+        }
     }
 
     private static async Task<byte[]> ReadAsync(string address, int limit)
@@ -256,11 +275,11 @@ public sealed partial class UpdateService : IDisposable
     }
 
     /// <summary>Verständlicher Text für erwartbare Fehler, null für Programmfehler.</summary>
-    private static string? Explain(Exception ex) => ex switch
+    private static string? Explain(Exception ex, string missing = "keine Release-Liste") => ex switch
     {
         UpdateException => ex.Message,
-        FileNotFoundException or DirectoryNotFoundException => "Am angegebenen Ort liegt keine Release-Liste.",
-        HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } => "Unter der Adresse gibt es keine Release-Liste (404).",
+        FileNotFoundException or DirectoryNotFoundException => $"Am angegebenen Ort liegt {missing}.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } => $"Unter der Adresse gibt es {missing} (404).",
         HttpRequestException { StatusCode: { } code } => $"Die Release-Quelle antwortet mit Fehler {(int)code}.",
         HttpRequestException => "Die Release-Quelle ist nicht erreichbar. Besteht eine Internetverbindung?",
         OperationCanceledException => "Die Release-Quelle hat nicht rechtzeitig geantwortet.",
@@ -277,50 +296,51 @@ public sealed partial class UpdateService : IDisposable
 
     public async Task<bool> DownloadAsync()
     {
+        const string missing = "die Datei nicht";
         if (Phase == UpdatePhase.Ready) return true;
         if (Phase != UpdatePhase.Idle || Available is not { } release || release.File(PackageKind) is not { } file || _raw is not { } raw) return false;
         (Phase, Progress, Error) = (UpdatePhase.Downloading, 0, "");
-        _download = new CancellationTokenSource();
-        var token = _download.Token;
+        using var cancel = _download = new CancellationTokenSource();
+        var (token, source, number, packages) = (cancel.Token, Source, _sourceNumber, _packages.Count > 0 ? _packages : [file]);
         Raise();
         var target = PackagePath(release);
-        var part = target + ".teil";
+        var part = $"{target}.{number}.teil"; // An seiner eigenen schreibt vielleicht noch ein Download der vorigen Quelle, der gerade abbricht.
+        var problem = "";
         try
         {
-            var source = Source;
             await Task.Run(async () =>
             {
-                foreach (var old in Directory.Exists(VortexPaths.Updates) ? Directory.GetDirectories(VortexPaths.Updates) : [])
-                    if (Path.GetFileName(old) != release.Version && Path.GetFileName(old) != "vorher") DeleteFolder(old);
+                DeletePackages(release.Version);
                 if (!UpdateFiles.Matches(target, file.Size, file.Sha256))
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                     var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(target))!).AvailableFreeSpace;
                     if (free < file.Size * 4) throw new UpdateException($"Für das Update sind etwa {file.Size * 4 / 1_000_000_000.0:0.0} GB freier Speicher nötig.");
-                    try { await FetchPackageAsync(source, Download ?? file, file, part, token); }
-                    catch (Exception ex) when (Download is { Kind: ReleaseFile.PatchKind } && !token.IsCancellationRequested && Explain(ex) is { } reason)
-                    {
-                        // Das kleine Paket ist nur eine Abkürzung. Klappt sie nicht, kommt eben die vollständige Datei.
-                        Log.Warn("Teil-Update nicht nutzbar: " + reason);
-                        Download = file;
-                        await FetchPackageAsync(source, file, file, part, token);
-                    }
+                    for (var i = 0; ; i++)
+                        try { await FetchPackageAsync(source, packages[i], file, part, token); break; }
+                        catch (Exception ex) when (i + 1 < packages.Count && !token.IsCancellationRequested && Explain(ex, missing) is { } reason)
+                        {
+                            // Das kleinere Paket ist nur eine Abkürzung. Klappt sie nicht, kommt das nächstgrößere.
+                            Log.Warn($"{packages[i].Url} nicht nutzbar: {reason}");
+                        }
+                    token.ThrowIfCancellationRequested();
                     File.Move(part, target, overwrite: true);
                 }
                 // Liste und Signatur bleiben beim Paket, damit es auch nach einem Neustart vollständig geprüft werden kann.
                 File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(target)!, ReleaseFeed.FileName), raw.Data);
                 File.WriteAllText(Path.Combine(Path.GetDirectoryName(target)!, ReleaseFeed.SignatureName), raw.Signature);
             });
-            Phase = UpdatePhase.Ready;
-            Log.Info($"Update {release.Version} geladen und geprüft.");
         }
-        catch (Exception ex) when (Explain(ex) is { } message)
+        catch (Exception ex) when (Explain(ex, missing) is { } message)
         {
-            (Phase, Error) = (UpdatePhase.Idle, token.IsCancellationRequested ? "" : message);
+            problem = message;
             foreach (var rest in new[] { part, part + ".patch" }) try { File.Delete(rest); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            if (Error.Length > 0) Log.Warn("Update-Download: " + message);
         }
-        finally { _download.Dispose(); _download = null; }
+        finally { if (_download == cancel) _download = null; }
+        if (number != _sourceNumber) return false;
+        (Phase, Error) = (problem.Length == 0 ? UpdatePhase.Ready : UpdatePhase.Idle, token.IsCancellationRequested ? "" : problem);
+        if (Phase == UpdatePhase.Ready) Log.Info($"Update {release.Version} geladen und geprüft.");
+        else if (Error.Length > 0) Log.Warn("Update-Download: " + Error);
         Raise();
         return Phase == UpdatePhase.Ready;
     }

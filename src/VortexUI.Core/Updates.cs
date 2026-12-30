@@ -43,9 +43,12 @@ public sealed class Release
     public Version Number => System.Version.Parse(Version);
     public ReleaseFile? File(string kind) => Files.Find(f => f.Kind == kind);
 
-    /// <summary>Kleinster Download, aus dem die vollständige EXE entsteht. Ohne deren eigene Prüfsumme in der Liste gibt es keinen.</summary>
-    public ReleaseFile? Best(string installedSha256) => File("exe") is not { } full ? null : Files.Where(f => f.Kind == ReleaseFile.PatchKind && f.Size < full.Size
-        && (string.IsNullOrEmpty(f.FromSha256) || f.FromSha256.Equals(installedSha256, StringComparison.OrdinalIgnoreCase))).MinBy(f => f.Size) ?? full;
+    /// <summary>
+    /// Downloads, aus denen die vollständige EXE entsteht: der kleinste zuerst, die EXE selbst zuletzt. Lässt sich einer nicht laden, ist der nächste dran.
+    /// Ohne eigene Prüfsumme der EXE in der Liste gibt es keinen.
+    /// </summary>
+    public IReadOnlyList<ReleaseFile> Packages(string installedSha256) => File("exe") is not { } full ? [] : [.. Files.Where(f => f.Kind == ReleaseFile.PatchKind && f.Size < full.Size
+        && (string.IsNullOrEmpty(f.FromSha256) || f.FromSha256.Equals(installedSha256, StringComparison.OrdinalIgnoreCase))).OrderBy(f => f.Size), full];
 }
 
 /// <summary>Inhalt von vortexui-releases.json. Gültig nur zusammen mit der Signatur in vortexui-releases.json.sig.</summary>
@@ -126,7 +129,11 @@ public sealed class UpdateState
     /// <summary>Selbst gewählte Release-Quelle (https-Adresse oder Ordner). Leer = eingebaute Quelle.</summary>
     public string Source { get; set; } = "";
     public DateTime LastCheckUtc { get; set; }
-    /// <summary>Ausstellungszeit der neuesten je gesehenen Release-Liste. Ältere Listen werden abgelehnt.</summary>
+    /// <summary>
+    /// Ausstellungszeit der neuesten je gesehenen Release-Liste. Ältere Listen werden abgelehnt. In der Datei hat sie einen eigenen Namen:
+    /// Das ursprüngliche VortexUI benutzt dieselbe Datei für eine andere Liste, die beiden würden sich sonst gegenseitig sperren.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonPropertyName("LastIssuedRemakeUtc")]
     public DateTime LastIssuedUtc { get; set; }
     public List<string> Skipped { get; set; } = [];
     public List<string> Failed { get; set; } = [];
@@ -141,6 +148,13 @@ public sealed class UpdateState
         state.Source ??= ""; state.Skipped ??= []; state.Failed ??= []; state.RemindVersion ??= ""; state.KeepOlder ??= [];
         return state;
     }
+
+    /// <summary>
+    /// Selbst gewählte Quelle ohne die des ursprünglichen VortexUI: Dessen Listen sind mit einem anderen Schlüssel signiert, hier ginge nie ein Update ein.
+    /// In der Datei bleibt sie stehen, nach einer Rückkehr zum Original gilt sie wieder.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string OwnSource => Source.StartsWith("https://github.com/nomsko111-crypto/", StringComparison.OrdinalIgnoreCase) ? "" : Source;
 
     public void Save() => JsonStore.Save(VortexPaths.UpdateState, this);
 }
@@ -166,6 +180,13 @@ public static class UpdatePolicy
     /// <summary>Soll für diese Version von selbst ein Hinweis erscheinen?</summary>
     public static bool ShouldNotify(UpdateSettings settings, UpdateState state, string version, DateTime nowUtc) =>
         settings.Notify && !state.Skipped.Contains(version) && !state.Failed.Contains(version) && (state.RemindVersion != version || nowUtc >= state.RemindAfterUtc);
+
+    /// <summary>Wer die Seite eines GitHub-Projekts einträgt, meint dessen neueste Veröffentlichung. Deren Dateien haben eine eigene Adresse.</summary>
+    public static string Complete(string source) => System.Text.RegularExpressions.Regex.Replace(source, @"^(https://github\.com/[^/?#]+/[^/?#]+?)(\.git)?(/releases(/latest)?)?/?$", "$1/releases/latest/download/", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Version einer EXE, wenn sie ein älteres VortexUI ist, sonst null. Downloads heißen oft noch „VortexUI-0.7.0.exe“.</summary>
+    public static Version? OlderCopy(string path, string? product, string? fileVersion, Version current) =>
+        Ipc.IsApp(Path.GetFileNameWithoutExtension(path)) && product == "VortexUI" && Version.TryParse(fileVersion, out var v) && new Version(v.Major, v.Minor, Math.Max(0, v.Build)) is var version && version < current ? version : null;
 
     public static bool IsFolder(string source) => source.Length > 2 && (source[1] == ':' && source[2] is '\\' or '/' || source.StartsWith(@"\\", StringComparison.Ordinal) || OperatingSystem.IsMacOS() && source[0] == '/');
 
@@ -213,7 +234,8 @@ public sealed class UpdateJob
         if (!System.IO.File.Exists(VortexPaths.UpdateJob)) return false;
         var pid = Load().HelperPid;
         if (pid == 0) return false;
-        try { using var process = System.Diagnostics.Process.GetProcessById(pid); return !process.HasExited; }
+        // Der Name zählt mit: Nach einem Stromausfall bleibt der Auftrag liegen, und die Nummer gehört später einem anderen Programm.
+        try { using var process = System.Diagnostics.Process.GetProcessById(pid); return !process.HasExited && process.ProcessName.Equals("VortexGuard", StringComparison.OrdinalIgnoreCase); }
         catch (ArgumentException) { return false; }
     }
 }
@@ -250,7 +272,7 @@ public static class UpdateFiles
         File.Exists(path) && new FileInfo(path).Length == size && Hash(path).Equals(sha256, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Kopiert unter Zwischennamen, prüft das Ergebnis und tauscht erst dann. Die alte Datei bleibt bis zum Schluss vollständig.</summary>
-    public static void ReplaceFile(string source, string target, string sha256)
+    public static void ReplaceFile(string source, string target, string sha256, int attempts = 20)
     {
         var fresh = target + ".neu";
         File.Copy(source, fresh, overwrite: true);
@@ -266,7 +288,12 @@ public static class UpdateFiles
                 if (File.Exists(target)) File.Replace(fresh, target, target + ".alt", ignoreMetadataErrors: true); else File.Move(fresh, target);
                 break;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 20) { Thread.Sleep(500); } // Virenscanner und Windows halten EXE-Dateien kurz fest.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < attempts) { Thread.Sleep(500); continue; } // Virenscanner und Windows halten EXE-Dateien kurz fest.
+                File.Delete(fresh);
+                throw;
+            }
         }
         try { File.Delete(target + ".alt"); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

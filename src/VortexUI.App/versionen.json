@@ -3,10 +3,17 @@
     "Version": "0.9.4",
     "Date": "2026-12-30",
     "Kind": "Minor",
-    "Title": "Nutzerzahlen, nur mit deinem Ja",
+    "Title": "Nutzerzahlen auf Wunsch, Umstieg vom Original",
     "Changes": [
       { "Kind": "New", "Text": "VortexUI fragt einmal, ob es für die öffentlichen Nutzerzahlen auf vortextools.de mitzählen darf. Ohne dein Ja wird nichts gesendet. Umschalten kannst du das in den Einstellungen unter „Allgemein“." },
-      { "Kind": "Improved", "Text": "Updates kommen jetzt von github.com/zqmv3/VortexUI-remake, weil das GitHub-Konto einen neuen Namen hat." }
+      { "Kind": "Improved", "Text": "Umstieg vom Original: Die EXE bietet jetzt auch dann an, das laufende Original zu ersetzen, wenn dessen Datei „VortexUI-0.7.0.exe“ heißt. Nach dem Installer kannst du den Start beim Anmelden auf die neue Version umstellen." },
+      { "Kind": "Improved", "Text": "Updates kommen jetzt von github.com/zqmv3/VortexUI-remake, weil das GitHub-Konto einen neuen Namen hat." },
+      { "Kind": "Improved", "Text": "Fehlt das kleine Update-Paket, lädt VortexUI das nächstgrößere mit etwa 58 MB und erst danach die ganze EXE mit 164 MB." },
+      { "Kind": "Improved", "Text": "Als eigene Update-Quelle reicht jetzt die Adresse eines GitHub-Projekts." },
+      { "Kind": "Fixed", "Text": "Lief vorher das Original auf dem PC, konnten dessen Release-Liste und Update-Adresse die Updates von VortexUI-remake blockieren." },
+      { "Kind": "Fixed", "Text": "Ein schon geladenes Update wird nicht mehr installiert, wenn es inzwischen zurückgezogen oder neu gebaut wurde." },
+      { "Kind": "Fixed", "Text": "Wechselst du die Update-Quelle während einer Suche oder eines Downloads, gilt sofort die neue." },
+      { "Kind": "Fixed", "Text": "Mac: Bricht der Austausch beim Update ab, bleibt die bisherige Version erhalten und startet wieder." }
     ]
   },
   {

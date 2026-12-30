@@ -50,6 +50,9 @@ jobs:
           "$HOME/Applications/VortexUI.app/Contents/MacOS/VortexUI" --no-activate 2>&1 | grep "läuft schon"
           ! grep "\[FEHLER\]" ergebnis/logs/vortexui.log
 
+      - name: Selbst-Update durchspielen
+        run: bash tools/mac-update.sh ${{ matrix.name }} ${{ matrix.cpu }}
+
       - name: Absturzberichte sammeln
         if: failure()
         run: |

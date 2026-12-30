@@ -19,9 +19,16 @@ Fragen zu VortexUI-remake? Komm auf den Discord-Server Vortex-Tools: [discord.gg
 
 Im [neuesten Release](https://github.com/zqmv3/VortexUI-remake/releases/latest) liegen `VortexUI-<Version>.exe` (ohne Installation) und `VortexUI-<Version>.msi` (Installer). Beide haben kein Windows-Zertifikat, SmartScreen kann deshalb beim ersten Start warnen.
 
-Offiziell ist zurzeit Version 0.9.2. [Version 0.9.4](https://github.com/zqmv3/VortexUI-remake/releases/tag/v0.9.4) ist eine Vorabversion. Neu sind darin der Link zum Discord-Server in den Einstellungen und die Frage nach den Nutzerzahlen. Installierte Versionen bieten sie nicht als Update an.
+Offiziell ist zurzeit Version 0.9.3. [Version 0.9.4](https://github.com/zqmv3/VortexUI-remake/releases/tag/v0.9.4) ist eine Vorabversion. Neu ist darin die Frage nach den Nutzerzahlen, dazu kommen Fehlerbehebungen in der Update-Funktion. Installierte Versionen bieten sie nicht als Update an.
 
-VortexUI-remake benutzt denselben Datenordner wie das Original (`%APPDATA%\VortexUI`) und läuft nicht gleichzeitig mit ihm. Der Installer ersetzt ein installiertes Original.
+### Umstieg vom Original
+
+Das Original sucht Updates nur im Repository seines Entwicklers und findet VortexUI-remake nicht von selbst. Wechseln kannst du so:
+
+- **Original als einzelne EXE:** Lass es laufen und starte `VortexUI-<Version>.exe`. VortexUI fragt, ob es das Original an seinem Platz ersetzen soll.
+- **Original mit dem Installer eingerichtet:** Starte `VortexUI-<Version>.msi`, der Installer ersetzt es.
+
+Beide benutzen denselben Datenordner (`%APPDATA%\VortexUI`), Einstellungen, Widgets und Layouts bleiben also erhalten. Danach kommen Updates aus diesem Repository.
 
 ### Mac
 
@@ -44,7 +51,7 @@ Mit dem .NET SDK 10. Die Mac-Pakete entstehen auch unter Windows:
 .\build.ps1 -Mac x64,arm64
 ```
 
-`build.ps1` führt vorher die Tests aus. `tests/VortexUI.Mac.Tests` bedient die Mac-Oberfläche ohne sichtbare Fenster und läuft auf jedem System. Was nur macOS selbst beantworten kann, prüft der Ablauf [mac.yml](.github/workflows/mac.yml) auf den Macs von GitHub.
+`build.ps1` führt vorher die Tests aus. `tests/VortexUI.Mac.Tests` bedient die Mac-Oberfläche ohne sichtbare Fenster und läuft auf jedem System. Was nur macOS selbst beantworten kann, prüft der Ablauf [mac.yml](.github/workflows/mac.yml) auf den Macs von GitHub, darunter ein Selbst-Update.
 
 ## Neue Version veröffentlichen
 
