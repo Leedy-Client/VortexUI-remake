@@ -51,6 +51,7 @@ public partial class VortexApp : Application
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         base.OnSessionEnding(e);
+        Host.Usage.Dispose(); // Eine offene Frage gilt beim Abmelden nicht als Nein.
         Host.Deactivate();
         Host.Settings.Flush();
     }

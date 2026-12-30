@@ -69,12 +69,13 @@ public sealed partial class SettingsPages
 #endif
 
         form.Group("Verbindungen ins Internet").Info(
-            "Von selbst fragt VortexUI nur bei der Release-Quelle nach Updates, abschaltbar unter „Updates“. Alles andere kommt erst dazu, wenn du es einrichtest:\n" +
+            "Von selbst fragt VortexUI nur bei der Release-Quelle nach Updates, abschaltbar unter „Updates“. Alles andere kommt erst dazu, wenn du es einrichtest oder erlaubst:\n" +
+            "•  Nutzerzahlen: vortextools.de, höchstens einmal am Tag, wenn du unter „Allgemein“ zugestimmt hast. Gesendet werden Programm, Version, " + Os.Name + " und ob es die erste Meldung überhaupt oder in diesem Monat ist\n" +
             "•  Wetter: open-meteo.com, sobald ein Ort gewählt ist\n" +
             "•  Lyrics: lrclib.net, wenn „Online suchen“ an ist\n" +
             Os.Pick("•  Website-Widgets und Videos: die Adressen, die du einträgst, und Microsoft für die Sicherheitsprüfung mit SmartScreen\n", "•  Webseiten-Symbole: die Adressen, die du als Verknüpfung einträgst\n") +
             "•  Discord: discord.com zum Anmelden und cdn.discordapp.com für Profilbilder, wenn du das Discord-Widget verbindest\n" +
-            "Jeder dieser Dienste sieht dabei deine IP-Adresse. Es gibt keine Nutzungsstatistik und kein Konto.");
+            "Jeder dieser Dienste sieht dabei deine IP-Adresse. Ein Konto gibt es nicht.");
         return form.Root;
     }
 

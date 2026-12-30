@@ -13,12 +13,13 @@ Fragen zu VortexUI-remake? Komm auf den Discord-Server Vortex-Tools: [discord.gg
 - Import der Daten einer Originalversion unter „Einstellungen → Updates“
 - Fehlerbehebungen, aufgelistet in [versionen.json](src/VortexUI.App/versionen.json)
 - Updates aus den Releases dieses Repositorys, signiert mit einem eigenen Schlüssel
+- Öffentliche Nutzerzahlen auf [vortextools.de/zahlen](https://vortextools.de/zahlen). VortexUI fragt einmal, ob es dafür mitzählen darf, und sendet ohne Zustimmung nichts
 
 ## Installation
 
 Im [neuesten Release](https://github.com/Leedy-Client/VortexUI-remake/releases/latest) liegen `VortexUI-<Version>.exe` (ohne Installation) und `VortexUI-<Version>.msi` (Installer). Beide haben kein Windows-Zertifikat, SmartScreen kann deshalb beim ersten Start warnen.
 
-Offiziell ist zurzeit Version 0.9.2. [Version 0.9.3](https://github.com/Leedy-Client/VortexUI-remake/releases/tag/v0.9.3) ist eine Vorabversion, neu ist darin der Link zum Discord-Server in den Einstellungen. Installierte Versionen bieten sie nicht als Update an.
+Offiziell ist zurzeit Version 0.9.2. [Version 0.9.4](https://github.com/Leedy-Client/VortexUI-remake/releases/tag/v0.9.4) ist eine Vorabversion. Neu sind darin der Link zum Discord-Server in den Einstellungen und die Frage nach den Nutzerzahlen. Installierte Versionen bieten sie nicht als Update an.
 
 VortexUI-remake benutzt denselben Datenordner wie das Original (`%APPDATA%\VortexUI`) und läuft nicht gleichzeitig mit ihm. Der Installer ersetzt ein installiertes Original.
 
@@ -64,6 +65,7 @@ VortexUI-remake steht wie das Original unter der [GNU General Public License, Ve
 
 Die fertige EXE enthält .NET, WPF und WebView2 von Microsoft. Deren Lizenzen stehen in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Die Mac-Fassung enthält .NET, Avalonia, Skia, HarfBuzz, die Schrift Inter und Symbole aus den Fluent UI System Icons, die Lizenzen dazu stehen in [THIRD-PARTY-NOTICES-MAC.txt](THIRD-PARTY-NOTICES-MAC.txt).
 
+- Nutzerzahlen: Wer zustimmt, meldet sich höchstens einmal am Tag bei vortextools.de. Es gilt die [Datenschutzerklärung von vortextools.de](https://vortextools.de/datenschutz).
 - Wetterdaten: [Open-Meteo.com](https://open-meteo.com/), Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de). Der kostenlose Zugang gilt nur für nicht kommerzielle Nutzung.
 - YouTube-Videos als Hintergrund laufen über die YouTube API Services. Wer sie benutzt, stimmt den [Nutzungsbedingungen von YouTube](https://www.youtube.com/t/terms) zu. Es gilt die [Datenschutzerklärung von Google](https://policies.google.com/privacy).
 - Website-Widgets und Internetvideos laufen in Microsoft WebView2 mit eingeschaltetem Microsoft Defender SmartScreen. Dieser Schutz überträgt Daten an Microsoft, siehe [Datenschutzerklärung von Microsoft](https://aka.ms/privacy).

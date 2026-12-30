@@ -45,6 +45,7 @@ public sealed class SettingsWindow : Window
         _host.Wallpaper.Changed += LoadBackdrop;
         _host.CustomWidgets.Changed += OnCustomWidgets;
         _host.Appearance.Changed += OnAppearance;
+        _host.Usage.Answered += OnUsage;
         Closed += (_, _) =>
         {
             _host.Settings.Changed -= OnSettings;
@@ -52,6 +53,7 @@ public sealed class SettingsWindow : Window
             _host.Wallpaper.Changed -= LoadBackdrop;
             _host.CustomWidgets.Changed -= OnCustomWidgets;
             _host.Appearance.Changed -= OnAppearance;
+            _host.Usage.Answered -= OnUsage;
         };
         LoadBackdrop();
     }
@@ -132,6 +134,8 @@ public sealed class SettingsWindow : Window
 
     /// <summary>Ein gestaltetes Fenster ist auf- oder zugegangen. Während jemand einen Regler zieht, bleibt die Seite stehen.</summary>
     private void OnAppearance() { if (_page == "apps" && Mouse.Captured is null) Reload(); }
+
+    private void OnUsage() { if (_page == "general") Reload(); }
 
     private void OnSettings(SettingsSection section)
     {

@@ -1,5 +1,14 @@
 [
   {
+    "Version": "0.9.4",
+    "Date": "2026-12-30",
+    "Kind": "Minor",
+    "Title": "Nutzerzahlen, nur mit deinem Ja",
+    "Changes": [
+      { "Kind": "New", "Text": "VortexUI fragt einmal, ob es für die öffentlichen Nutzerzahlen auf vortextools.de mitzählen darf. Ohne dein Ja wird nichts gesendet. Umschalten kannst du das in den Einstellungen unter „Allgemein“." }
+    ]
+  },
+  {
     "Version": "0.9.3",
     "Date": "2026-12-30",
     "Kind": "Minor",

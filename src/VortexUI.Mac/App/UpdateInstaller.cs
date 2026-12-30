@@ -70,7 +70,7 @@ public sealed partial class UpdateService
 
     private static TimeSpan IdleTime() => ObjC.Available ? TimeSpan.FromSeconds(CGEventSourceSecondsSinceLastEventType(0, uint.MaxValue)) : TimeSpan.Zero;
     private static bool IsMetered(string source) => false;
-    private bool IsBusy() => DesktopWindow.FullscreenInFront();
+    internal bool IsBusy() => DesktopWindow.FullscreenInFront();
 
     private async Task FetchPackageAsync(string source, ReleaseFile package, ReleaseFile full, string part, CancellationToken token)
     {

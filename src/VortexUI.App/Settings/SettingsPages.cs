@@ -20,6 +20,7 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
         var form = new Form().Title("Allgemein").Group("Start");
         Startup(form);
         form.Group("Programm");
+        form.Toggle("Bei den Nutzerzahlen mitzählen", "Meldet sich höchstens einmal am Tag bei vortextools.de, ohne Namen und Kennung. Was gesendet wird, steht unter „Dienste“.", () => host.Usage.Allowed, host.Usage.Allow);
         form.Button("Einstellungsordner", VortexPaths.Data, "Öffnen", () => { host.Settings.Flush(); Launcher.Open(VortexPaths.Data); });
         form.Button("VortexUI beenden", Os.Pick("Stellt Taskleiste und Startmenü von Windows wieder her", "Desktop, Leiste und Menü verschwinden, macOS bleibt unverändert"), "Beenden", host.Exit, "DangerButton");
         form.Group("Über");

@@ -170,7 +170,7 @@ public sealed partial class UpdateService
     [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
 
     /// <summary>Spiele, Vollbildvideos und Präsentationen werden nie unterbrochen. Der Hinweis kommt dann später.</summary>
-    private bool IsBusy()
+    internal bool IsBusy()
     {
         if (TestQuiet) return false;
         if (SHQueryUserNotificationState(out var state) == 0 && state is 2 or 3 or 4) return true;

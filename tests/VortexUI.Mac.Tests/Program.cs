@@ -3,6 +3,10 @@
 // Aufruf: dotnet run --project tests/VortexUI.Mac.Tests -- [Ordner für Bilder] [nur=Teil des Namens] [teil=1/3] [daten=Ordner] [vorschau]
 // Mit „teil“ laufen mehrere Prozesse nebeneinander, jeder mit eigenem Datenordner. „daten“ gibt Einstellungen und Layouts vor,
 // „vorschau“ startet den Desktop in einem normalen Fenster statt über den ganzen Bildschirm.
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Automation;
@@ -38,6 +42,15 @@ if (Argument("daten") is { } given)
     foreach (var file in Directory.GetFiles(given)) File.Copy(file, Path.Combine(data, Path.GetFileName(file)));
 }
 
+// Statt vortextools.de nimmt diese Prüfung die Meldungen für die Nutzerzahlen an. Die Zustimmung liegt schon vor, damit keine Frage dazwischenkommt.
+var reports = new ConcurrentQueue<string>();
+var answers = new ConcurrentQueue<int>();
+var inbox = new TcpListener(IPAddress.Loopback, 0);
+inbox.Start();
+Environment.SetEnvironmentVariable("VORTEXUI_TEST_USAGE", $"http://127.0.0.1:{((IPEndPoint)inbox.LocalEndpoint).Port}/api/ping");
+_ = Task.Run(async () => { while (true) using (var client = await inbox.AcceptTcpClientAsync()) await Receive(client.GetStream()); });
+new UsageState { Allowed = true }.Save();
+
 int passed = 0, failed = 0, number = 0;
 Exception? problem = null;
 TaskbarSettings.DockOnly = FilePanel.Unattended = true;
@@ -65,6 +78,18 @@ void Test(string name, Action body)
     catch (Exception ex) { failed++; Console.WriteLine($"  FEHLER  {name}: {ex.Message}\n{ex.StackTrace?.Split('\n').FirstOrDefault(z => z.Contains("VortexUI"))}"); }
 }
 
+/// Liest eine Meldung und antwortet mit der nächsten Zahl aus „answers“, sonst mit 204. Bei 0 bricht die Verbindung ohne Antwort ab.
+async Task Receive(NetworkStream stream)
+{
+    var (text, buffer) = ("", new byte[4096]);
+    for (int read; !text.EndsWith('}') && (read = await stream.ReadAsync(buffer)) > 0;) text += Encoding.UTF8.GetString(buffer, 0, read);
+    var status = answers.TryDequeue(out var given) ? given : 204;
+    if (status > 0) await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Probe\r\nConnection: close\r\n\r\n"));
+    reports.Enqueue(text);
+}
+
+static string Body(string request) => request[(request.IndexOf("\r\n\r\n") + 4)..];
+
 static void True(bool condition, string what) { if (!condition) throw new Exception(what); }
 static void Equal<T>(T expected, T actual, string what) => True(EqualityComparer<T>.Default.Equals(expected, actual), $"{what}: erwartet „{expected}“, ist „{actual}“");
 
@@ -87,7 +112,7 @@ static void Wait(int milliseconds)
 }
 
 /// Wartet, bis etwas eingetreten ist, auf einem ausgelasteten Rechner auch länger.
-static void Until(Func<bool> done, string what) { for (var i = 0; !done(); i++) { if (i == 100) throw new Exception(what); Wait(50); } }
+static void Until(Func<bool> done, string what, int seconds = 5) { for (var i = 0; !done(); i++) { if (i == seconds * 20) throw new Exception(what); Wait(50); } }
 
 void Picture(string name, TopLevel window)
 {
@@ -484,6 +509,132 @@ try
             Click(toast, Named<Button>(toast, "Alles klar"));
             True(!toast.IsVisible, "Der Hinweis bleibt offen");
         }
+    });
+
+    Console.WriteLine("Nutzerzahlen");
+    const string mine = "Bei den Nutzerzahlen mitzählen";
+    var today = DateOnly.FromDateTime(DateTime.Now);
+    void Fresh(bool? allowed) { (host.Usage.State.Allowed, host.Usage.State.LastReport) = (allowed, null); host.Usage.State.Save(); reports.Clear(); answers.Clear(); }
+    // Während der Frage wartet der Aufrufer. Beantwortet wird sie deshalb nebenbei, sobald sie erscheint.
+    void Answer(Action<VxDialog> act) => DispatcherTimer.Run(() =>
+    {
+        if (Window.All.OfType<VxDialog>().LastOrDefault() is not { } dialog) return true;
+        Later(() => act(dialog));
+        return false;
+    }, TimeSpan.FromMilliseconds(80));
+    // Kurz nach dem Start meldet sich VortexUI von selbst. Das muss vorbei sein, sonst fällt es mitten in eine Prüfung. Am Ende bleibt keine Frage offen.
+    void TestUsage(string name, Action body) => Test(name, () =>
+    {
+        Until(() => host.Usage.State.LastReport is not null, "VortexUI meldet sich nach dem Start nicht von selbst", 10);
+        try { body(); }
+        finally { Fresh(false); host.Usage.State.LastReport = today; }
+    });
+    TestUsage("Die Frage nach den Nutzerzahlen kommt nach dem Start von selbst, aber nur einmal", () =>
+    {
+        Fresh(null);
+        var asked = "";
+        Answer(dialog => { Picture("nutzerzahlen", dialog); asked = string.Join('\n', Texts(dialog)); Key(dialog, PhysicalKey.Escape); });
+        host.Usage.Begin();
+        Wait(5500);
+        Until(() => host.Usage.State.Allowed is not null, "Die Frage kommt nicht");
+        foreach (var part in new[] { "höchstens einmal am Tag", "IP-Adresse", "Ohne dein Ja wird nichts gesendet", "vortextools.de/datenschutz" }) True(asked.Contains(part), $"In der Frage fehlt „{part}“");
+        Equal(false, UsageState.Load().Allowed, "Schließen ohne Antwort");
+        Later(() => True(!Window.All.OfType<VxDialog>().Any(), "Die Frage kommt ein zweites Mal"));
+        _ = host.Usage.CheckAsync();
+        Wait(400);
+        Equal(0, reports.Count, "Meldungen ohne Zustimmung");
+    });
+    TestUsage("Nach einem Nein wird nichts gesendet", () =>
+    {
+        foreach (var act in new Action<VxDialog>[] { dialog => Click(dialog, Named<Button>(dialog, "Nein")), dialog => Key(dialog, PhysicalKey.Enter) })
+        {
+            Fresh(null);
+            Answer(act);
+            _ = host.Usage.CheckAsync();
+            Wait(300);
+            Equal(false, host.Usage.State.Allowed, "Antwort");
+            Equal(0, reports.Count, "Meldungen ohne Zustimmung");
+        }
+    });
+    TestUsage("Die Frage drängt sich nicht neben einen offenen Dialog", () =>
+    {
+        Fresh(null);
+        var open = 0;
+        Answer(_ =>
+        {
+            Later(() =>
+            {
+                open = Window.All.OfType<VxDialog>().Count();
+                foreach (var each in Window.All.OfType<VxDialog>().ToList()) each.Close();
+            });
+            host.Usage.CheckAsync();
+        });
+        VxDialog.Choose("Andere Frage", "Erst die eine, dann die andere.", ("Gut", "CardButton"));
+        Equal(1, open, "Offene Dialoge");
+        Equal(null, host.Usage.State.Allowed, "Antwort");
+    });
+    TestUsage("Wird VortexUI während der Frage beendet, gilt das nicht als Nein", () =>
+    {
+        Fresh(null);
+        using var ending = new UsageService(host);
+        Answer(dialog => { ending.Dispose(); dialog.Close(); });
+        _ = ending.CheckAsync();
+        Wait(300);
+        Equal(null, ending.State.Allowed, "Antwort");
+        Equal(null, UsageState.Load().Allowed, "Gespeichert");
+        Equal(0, reports.Count, "Meldungen ohne Zustimmung");
+    });
+    TestUsage("Nach einem Ja geht genau eine Meldung am Tag hinaus", () =>
+    {
+        Fresh(null);
+        host.ShowSettings("general");
+        Wait(300);
+        True(Named<CheckBox>(Find<SettingsWindow>(), mine).IsChecked == false, "Der Schalter ist schon vor der Antwort an");
+        Answer(dialog => Click(dialog, Named<Button>(dialog, "Ja")));
+        _ = host.Usage.CheckAsync();
+        Until(() => host.Usage.State.LastReport is not null, "Die Meldung kommt nicht an");
+        True(Named<CheckBox>(Find<SettingsWindow>(), mine).IsChecked == true, "Der Schalter folgt der Antwort nicht");
+        _ = host.Usage.CheckAsync();
+        Wait(300);
+        Equal(1, reports.Count, "Zahl der Meldungen");
+        var lines = reports.Single().Split("\r\n");
+        Equal("POST /api/ping HTTP/1.1", lines[0], "Ziel");
+        Equal("Content-Length Content-Type Host", string.Join(' ', lines.Skip(1).TakeWhile(l => l.Length > 0).Select(l => l.Split(':')[0]).Order()), "Kopfzeilen");
+        Equal($$"""{"programm":"vortexui","version":"{{UpdateService.Current}}","system":"mac","neu":true,"monat":true}""", Body(reports.Single()), "Inhalt");
+        Equal((true, today), (UsageState.Load().Allowed, UsageState.Load().LastReport), "Gespeichert");
+    });
+    TestUsage("Eine gescheiterte Meldung gilt nicht als gesendet", () =>
+    {
+        Fresh(true);
+        answers.Enqueue(400);
+        answers.Enqueue(0);
+        for (var i = 1; i <= 2; i++)
+        {
+            _ = host.Usage.CheckAsync();
+            Until(() => reports.Count == i, "Es kommt keine Meldung an");
+            Wait(200);
+            Equal(null, host.Usage.State.LastReport, "Gemerkter Tag");
+        }
+        _ = host.Usage.CheckAsync();
+        Until(() => host.Usage.State.LastReport == today, "Der dritte Versuch gelingt nicht");
+    });
+    TestUsage("Der Schalter unter „Allgemein“ nimmt die Zustimmung zurück und gibt sie wieder", () =>
+    {
+        Fresh(true);
+        host.ShowSettings("general");
+        Wait(300);
+        var box = Named<CheckBox>(Find<SettingsWindow>(), mine);
+        box.IsChecked = false;
+        Wait(200);
+        Equal(false, UsageState.Load().Allowed, "Nach dem Ausschalten");
+        _ = host.Usage.CheckAsync();
+        Wait(200);
+        Equal(0, reports.Count, "Meldungen nach dem Widerruf");
+        for (var i = 0; i < 3; i++) box.IsChecked = !box.IsChecked;
+        Until(() => host.Usage.State.LastReport == today, "Nach dem Einschalten kommt keine Meldung an");
+        Wait(200);
+        Equal(1, reports.Count, "Meldungen trotz schnellen Umschaltens");
+        Equal(true, UsageState.Load().Allowed, "Nach dem Einschalten");
     });
 
     Console.WriteLine("Symbolschrift");

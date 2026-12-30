@@ -588,6 +588,7 @@ Test("Abgelaufenen Timer verlängern", () => { foreach (var length in new[] { 24
     });
 
     UpdateTests.Run(Test, folder);
+    UsageTests.Run(Test, folder);
     AppDesignTests.Run(Test, folder);
     MotionTests.Run(Test, folder);
     DiscordTests.Run(Test, folder);

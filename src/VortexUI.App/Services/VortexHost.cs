@@ -48,6 +48,7 @@ public sealed class VortexHost
     public CustomWidgetStore CustomWidgets { get; } = new();
     public BrandService Brand { get; }
     public UpdateService Updates { get; }
+    public UsageService Usage { get; }
     public AppearanceService Appearance { get; }
     public WindowMotionService Motion { get; }
     public DesktopManager Desktop { get; }
@@ -102,6 +103,7 @@ public sealed class VortexHost
         Discord = new DiscordService(this);
         Brand = new BrandService(this);
         Updates = new UpdateService(this);
+        Usage = new UsageService(this);
         Appearance = new AppearanceService(this);
         Desktop = new DesktopManager(this);
         Bars = new TaskbarManager(this);
@@ -137,6 +139,7 @@ public sealed class VortexHost
         var wantsDesktop = options.Preview > 0 || !SafeMode && !options.NoActivate && (options.Activate || options.Autostart || Settings.Current.General.ActivateOnStart);
         Preview = options.Preview > 0;
         if (Updates.Begin(options, wantsDesktop)) return;
+        if (!SafeMode) Usage.Begin();
 
         if (options.Preview > 0)
         {
@@ -263,6 +266,7 @@ public sealed class VortexHost
         Safely("Fensterbewegung", Motion.Stop);
         Safely("App-Designs", Appearance.Stop);
         Safely("Updates", Updates.Dispose);
+        Safely("Nutzerzahlen", Usage.Dispose);
         Safely("Timer", Timers.Dispose);
         Safely("Steam", Steam.Dispose);
         Safely("Discord", Discord.Dispose);

@@ -28,6 +28,8 @@ public static class VortexPaths
     public static string UpdateJob => Path.Combine(Updates, "auftrag.json");
     public static string PreviousExe => Path.Combine(Updates, "vorher", "VortexUI.exe");
     public static string UpdateState => Path.Combine(Data, "updates.json");
+    /// <summary>Antwort auf die Frage nach den Nutzerzahlen. Gehört bewusst nicht zu den Wiederherstellungspunkten.</summary>
+    public static string Usage => Path.Combine(Data, "nutzung.json");
     public static string UpdateOutcome => Path.Combine(Data, "update-ergebnis.json");
     public static string Backups => Path.Combine(Data, "sicherungen");
     /// <summary>Welche fremden Fenster gerade verändert sind. Wird nach einem Absturz zum Zurücknehmen gebraucht.</summary>

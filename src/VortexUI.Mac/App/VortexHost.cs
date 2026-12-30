@@ -38,6 +38,7 @@ public sealed class VortexHost
     public CustomWidgetStore CustomWidgets { get; } = new();
     public BrandService Brand { get; }
     public UpdateService Updates { get; }
+    public UsageService Usage { get; }
     public AppearanceService Appearance { get; } = new();
     public DesktopManager Desktop { get; }
     public DockManager Bars { get; }
@@ -84,6 +85,7 @@ public sealed class VortexHost
         Discord = new DiscordService(this);
         Brand = new BrandService(this);
         Updates = new UpdateService(this);
+        Usage = new UsageService(this);
         Desktop = new DesktopManager(this);
         Bars = new DockManager(this);
         _displayTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
@@ -108,6 +110,7 @@ public sealed class VortexHost
         Preview = options.Preview > 0;
         var wantsDesktop = !Preview && !safe && !options.NoActivate && (options.Activate || options.Autostart || Settings.Current.General.ActivateOnStart);
         if (Updates.Begin(options, wantsDesktop)) return;
+        if (!safe) Usage.Begin();
         if (Preview)
         {
             StartServices();
@@ -198,6 +201,7 @@ public sealed class VortexHost
         Safely("Menüleistensymbol", () => _status?.Dispose());
         Safely("Tastenkürzel", _hotkeys.Dispose);
         Safely("Updates", Updates.Dispose);
+        Safely("Nutzerzahlen", Usage.Dispose);
         Safely("Timer", Timers.Dispose);
         Safely("Steam", Steam.Dispose);
         Safely("Discord", Discord.Dispose);

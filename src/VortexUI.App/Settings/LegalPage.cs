@@ -34,6 +34,7 @@ public sealed partial class SettingsPages
 
         form.Group("Datenschutz");
         form.Button("Verbindungen ins Internet", "Welche Dienste VortexUI anspricht und wann", "Dienste", () => window.Navigate("services"));
+        Page("Datenschutzerklärung von vortextools.de", "Gilt für die Nutzerzahlen, wenn du zugestimmt hast.", "https://vortextools.de/datenschutz");
         if (!Os.IsMac) form.Info("Website-Widgets und Internetvideos laufen in Microsoft WebView2. Darin ist Microsoft Defender SmartScreen eingeschaltet. Dieser Schutz sammelt Daten und überträgt sie an Microsoft. Welche Diagnosedaten WebView2 sendet, richtet sich nach den Windows-Einstellungen unter „Diagnose und Feedback“.");
         if (!Os.IsMac) Page("Datenschutzerklärung von Microsoft", null, "https://aka.ms/privacy");
 
