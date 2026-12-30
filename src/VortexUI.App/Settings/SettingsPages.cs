@@ -24,6 +24,7 @@ public sealed partial class SettingsPages(VortexHost host, SettingsWindow window
         form.Button("VortexUI beenden", Os.Pick("Stellt Taskleiste und Startmenü von Windows wieder her", "Desktop, Leiste und Menü verschwinden, macOS bleibt unverändert"), "Beenden", host.Exit, "DangerButton");
         form.Group("Über");
         form.Button("Version", $"VortexUI {UpdateService.Current}", "Updates & Versionen", () => window.Navigate("updates"));
+        form.Button("Discord-Server Vortex-Tools", "Für Fragen zu VortexUI: discord.gg/vortextools", "Öffnen", () => Launcher.Open("https://discord.gg/vortextools", "Discord-Server Vortex-Tools"));
         form.Button("Rechtliches", "Lizenz, mitgelieferte Software und Datenschutz", "Öffnen", () => window.Navigate("legal"));
         form.Info($".NET {Environment.Version}\nWetterdaten: open-meteo.com. Die mitgelieferten Hintergründe wurden für VortexUI berechnet und gezeichnet.");
         return form.Root;
