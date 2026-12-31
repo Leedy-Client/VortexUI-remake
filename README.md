@@ -19,7 +19,7 @@ Fragen zu VortexUI-remake? Komm auf den Discord-Server Vortex-Tools: [discord.gg
 
 Im [neuesten Release](https://github.com/zqmv3/VortexUI-remake/releases/latest) liegen `VortexUI-<Version>.exe` (ohne Installation) und `VortexUI-<Version>.msi` (Installer). Beide haben kein Windows-Zertifikat, SmartScreen kann deshalb beim ersten Start warnen.
 
-Offiziell ist zurzeit Version 0.9.3. [Version 0.9.4](https://github.com/zqmv3/VortexUI-remake/releases/tag/v0.9.4) ist eine Vorabversion. Neu ist darin die Frage nach den Nutzerzahlen, dazu kommen Fehlerbehebungen in der Update-Funktion. Installierte Versionen bieten sie nicht als Update an.
+Offiziell ist zurzeit [Version 0.9.4](https://github.com/zqmv3/VortexUI-remake/releases/tag/v0.9.4). Neu ist darin die Frage nach den Nutzerzahlen, dazu kommen Fehlerbehebungen in der Update-Funktion. Wer VortexUI-remake schon benutzt, bekommt sie als Update angeboten.
 
 ### Umstieg vom Original
 
